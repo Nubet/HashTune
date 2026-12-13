@@ -16,6 +16,14 @@ final class FingerprintMatcher {
     private static final double OFFSET_BIN_COUNT = 850;
 
     MatchResult match(List<FingerprintOccurrence> sampleFingerprints, List<FingerprintMatch> storedMatches) {
+        return diagnose(sampleFingerprints, storedMatches).match();
+    }
+
+    Decision diagnose(List<FingerprintOccurrence> sampleFingerprints, List<FingerprintMatch> storedMatches) {
+        if (sampleFingerprints.isEmpty())
+            return new Decision(MatchResult.noMatch(), MatchResult.noMatch(), "empty_fingerprints", 0);
+        if (storedMatches.isEmpty())
+            return new Decision(MatchResult.noMatch(), MatchResult.noMatch(), "no_hash_matches", 0);
         Map<Long, List<Integer>> sampleOffsetsByHash = sampleFingerprints.stream()
                 .collect(Collectors.groupingBy(
                         FingerprintOccurrence::hash,
@@ -39,18 +47,35 @@ final class FingerprintMatcher {
             }
         }
 
-        return offsetCountsByTrack.entrySet().stream()
+        List<MatchResult> candidates = offsetCountsByTrack.entrySet().stream()
                 .map(entry -> bestTrackMatch(
                         entry.getKey(),
                         entry.getValue(),
                         totalMatchesByTrack.get(entry.getKey()),
                         sampleFingerprints.size()))
+                .toList();
+        MatchResult accepted = candidates.stream()
                 .filter(result -> result.offsetClusterSize() >= MINIMUM_OFFSET_CLUSTER_SIZE)
                 .filter(result -> result.confidence() >= MINIMUM_CONFIDENCE)
                 .filter(result -> result.significance() >= 3)
                 .max(Comparator.comparingDouble(MatchResult::significance))
                 .orElse(MatchResult.noMatch());
+        MatchResult best = candidates.stream()
+                .max(Comparator.comparingDouble(MatchResult::significance))
+                .orElse(MatchResult.noMatch());
+        String reason = accepted.trackId() != null
+                ? "matched"
+                : best.trackId() == null
+                        ? "no_hash_matches"
+                        : best.offsetClusterSize() < MINIMUM_OFFSET_CLUSTER_SIZE
+                                ? "cluster_too_small"
+                                : best.confidence() < MINIMUM_CONFIDENCE
+                                        ? "confidence_too_low"
+                                        : "significance_too_low";
+        return new Decision(accepted, accepted.trackId() == null ? best : accepted, reason, candidates.size());
     }
+
+    record Decision(MatchResult match, MatchResult bestCandidate, String reason, int candidateCount) {}
 
     private MatchResult bestTrackMatch(
             UUID trackId, Map<Long, Integer> offsetCounts, int totalMatches, int sampleFingerprintCount) {

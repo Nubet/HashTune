@@ -17,7 +17,8 @@ public record IndexingJob(
         Instant nextAttemptAt,
         UUID executionId,
         Instant executionCreatedAt,
-        Instant queuedAt) {
+        Instant queuedAt,
+        String sourceTraceparent) {
     public IndexingJob(
             UUID id,
             UUID trackId,
@@ -44,7 +45,8 @@ public record IndexingJob(
                 nextAttemptAt,
                 UUID.randomUUID(),
                 createdAt,
-                status == IndexingJobStatus.PENDING ? createdAt : null);
+                status == IndexingJobStatus.PENDING ? createdAt : null,
+                null);
     }
 
     public IndexingJob(
@@ -76,7 +78,8 @@ public record IndexingJob(
                 null,
                 executionId,
                 now,
-                now);
+                now,
+                sourceTraceparent);
     }
 
     public IndexingJob restart(Instant now) {
@@ -94,7 +97,8 @@ public record IndexingJob(
                 null,
                 UUID.randomUUID(),
                 now,
-                now);
+                now,
+                null);
     }
 
     public IndexingJob complete(Instant now) {
@@ -112,7 +116,8 @@ public record IndexingJob(
                 null,
                 executionId,
                 executionCreatedAt,
-                queuedAt);
+                queuedAt,
+                sourceTraceparent);
     }
 
     public IndexingJob fail(String code, String message, Instant now, Instant retryAt) {
@@ -130,6 +135,7 @@ public record IndexingJob(
                 retryAt,
                 executionId,
                 executionCreatedAt,
-                retryAt);
+                retryAt,
+                sourceTraceparent);
     }
 }

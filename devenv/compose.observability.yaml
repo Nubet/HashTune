@@ -39,6 +39,15 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  tempo:
+    image: grafana/tempo:2.8.2
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    mem_limit: 512m
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:12.1.1
     environment:
@@ -60,3 +69,4 @@ volumes:
   loki-data:
   alloy-data:
   grafana-data:
+  tempo-data:

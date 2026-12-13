@@ -15,6 +15,7 @@ import com.norbertfila.hashtune.repository.indexing.IndexingJobRepository;
 import com.norbertfila.hashtune.repository.track.TrackRepository;
 import com.norbertfila.hashtune.service.fingerprint.AudioRecognitionEngine;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
+import com.norbertfila.hashtune.telemetry.ExecutionTrace;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,6 +40,7 @@ public class IndexingJobService {
     private final Executor indexingExecutor;
     private final IndexingJobCompletion completion;
     private final PipelineTelemetry telemetry;
+    private final ExecutionTrace executionTrace;
 
     @Transactional
     public IndexingJob retry(UUID id) {
@@ -70,7 +72,8 @@ public class IndexingJobService {
                     .addKeyValue("count", recovered)
                     .log("Recovered timed-out indexing jobs");
         for (int i = 0; i < recovered; i++) telemetry.count("hashtune.indexing.recovered", "index", "recovered");
-        jobs.claimNextPending(now).ifPresent(job -> indexingExecutor.execute(() -> process(job)));
+        jobs.claimNextPending(now)
+                .ifPresent(job -> indexingExecutor.execute(() -> executionTrace.run(job, () -> process(job))));
     }
 
     private void process(IndexingJob job) {
@@ -112,6 +115,7 @@ public class IndexingJobService {
                 }
             }
         } catch (Exception exception) {
+            ExecutionTrace.failure(exception);
             outcome = handleFailure(job, track, exception);
         } finally {
             active.stop();

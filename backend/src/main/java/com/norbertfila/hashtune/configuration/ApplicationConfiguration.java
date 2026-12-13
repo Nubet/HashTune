@@ -36,6 +36,16 @@ public class ApplicationConfiguration implements WebMvcConfigurer {
     private final RequestRateLimiter requestRateLimiter;
     private final AuthenticatedIdentityResolver identityResolver;
 
+    @Bean
+    io.micrometer.observation.ObservationPredicate operationalObservations() {
+        return (name, context) -> !name.equals("tasks.scheduled.execution")
+                && !name.startsWith("spring.security.")
+                && !(context
+                                instanceof
+                                org.springframework.http.server.observation.ServerRequestObservationContext request
+                        && request.getCarrier().getRequestURI().startsWith("/actuator/"));
+    }
+
     public ApplicationConfiguration(
             RequestRateLimiter requestRateLimiter, AuthenticatedIdentityResolver identityResolver) {
         this.requestRateLimiter = requestRateLimiter;
@@ -51,8 +61,11 @@ public class ApplicationConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    RestClient deezerClient() {
-        return RestClient.builder().baseUrl("https://api.deezer.com").build();
+    RestClient deezerClient(io.micrometer.observation.ObservationRegistry observations) {
+        return RestClient.builder()
+                .observationRegistry(observations)
+                .baseUrl("https://api.deezer.com")
+                .build();
     }
 
     @Bean
@@ -63,6 +76,7 @@ public class ApplicationConfiguration implements WebMvcConfigurer {
         executor.setQueueCapacity(0);
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.setThreadNamePrefix("indexing-");
+        executor.setTaskDecorator(new org.springframework.core.task.support.ContextPropagatingTaskDecorator());
         executor.initialize();
         return executor;
     }

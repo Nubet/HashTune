@@ -51,9 +51,10 @@ public class PipelineTelemetry {
         long start = System.nanoTime();
         String outcome = "success";
         String error = "none";
-        Observation observation = Observation.start("hashtune.pipeline.stage", observations)
+        Observation observation = Observation.createNotStarted("hashtune.pipeline.stage", observations)
                 .lowCardinalityKeyValue("operation", operation)
-                .lowCardinalityKeyValue("stage", stage);
+                .lowCardinalityKeyValue("stage", stage)
+                .start();
         try (Observation.Scope ignored = observation.openScope()) {
             return work.run();
         } catch (Exception failure) {
@@ -114,8 +115,17 @@ public class PipelineTelemetry {
             long bytes,
             Work<T, RuntimeException> work,
             java.util.function.Function<T, String> outcome) {
+        return request("ingestion", operation, bytes, work, outcome);
+    }
+
+    public <T> T request(
+            String domain,
+            String operation,
+            long bytes,
+            Work<T, RuntimeException> work,
+            java.util.function.Function<T, String> outcome) {
         long start = System.nanoTime();
-        amount("hashtune.ingestion.file.bytes", operation, bytes);
+        amount("hashtune." + domain + ".file.bytes", operation, bytes);
         try {
             T result = work.run();
             String resultOutcome = outcome.apply(result);
@@ -123,13 +133,14 @@ public class PipelineTelemetry {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int status) {
-                        ingestionResult(operation, status == STATUS_COMMITTED ? resultOutcome : "error", start);
+                        requestResult(domain, operation, status == STATUS_COMMITTED ? resultOutcome : "error", start);
                     }
                 });
-            } else ingestionResult(operation, resultOutcome, start);
+            } else requestResult(domain, operation, resultOutcome, start);
             return result;
         } catch (RuntimeException failure) {
-            ingestionResult(
+            requestResult(
+                    domain,
                     operation,
                     failure instanceof ApplicationException || failure instanceof AudioInputRejectedException
                             ? "rejected"
@@ -139,9 +150,9 @@ public class PipelineTelemetry {
         }
     }
 
-    private void ingestionResult(String operation, String outcome, long start) {
-        count("hashtune.ingestion.requests", operation, outcome);
-        meters.timer("hashtune.ingestion.duration", "operation", operation, "outcome", outcome)
+    private void requestResult(String domain, String operation, String outcome, long start) {
+        count("hashtune." + domain + ".requests", operation, outcome);
+        meters.timer("hashtune." + domain + ".duration", "operation", operation, "outcome", outcome)
                 .record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
     }
 

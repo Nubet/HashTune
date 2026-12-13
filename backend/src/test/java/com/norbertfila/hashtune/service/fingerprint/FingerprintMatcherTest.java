@@ -12,6 +12,31 @@ class FingerprintMatcherTest {
     private final FingerprintMatcher matcher = new FingerprintMatcher();
 
     @Test
+    void explainsRejectedCandidatesWithoutReturningThemAsMatches() {
+        UUID track = UUID.randomUUID();
+        List<FingerprintOccurrence> one = List.of(new FingerprintOccurrence(10, 0));
+        assertThat(matcher.diagnose(List.of(), List.of()).reason()).isEqualTo("empty_fingerprints");
+        assertThat(matcher.diagnose(one, List.of()).reason()).isEqualTo("no_hash_matches");
+        var cluster = matcher.diagnose(one, List.of(new FingerprintMatch(10, track, 1000)));
+        assertThat(cluster.reason()).isEqualTo("cluster_too_small");
+        assertThat(cluster.match().trackId()).isNull();
+        assertThat(cluster.bestCandidate().offsetClusterSize()).isEqualTo(1);
+
+        var many = java.util.stream.IntStream.range(0, 1000)
+                .mapToObj(i -> new FingerprintOccurrence(i, i * 100))
+                .toList();
+        var eight = java.util.stream.IntStream.range(0, 8)
+                .mapToObj(i -> new FingerprintMatch(i, track, i * 100 + 1000))
+                .toList();
+        assertThat(matcher.diagnose(many, eight).reason()).isEqualTo("confidence_too_low");
+
+        var collisions = java.util.stream.IntStream.range(0, 6800)
+                .mapToObj(i -> new FingerprintMatch(10, track, (i / 8) * 50))
+                .toList();
+        assertThat(matcher.diagnose(one, collisions).reason()).isEqualTo("significance_too_low");
+    }
+
+    @Test
     void selectsTrackWithTheStrongestTimeAlignedCluster() {
         UUID matchingTrack = UUID.randomUUID();
         UUID unrelatedTrack = UUID.randomUUID();

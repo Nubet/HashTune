@@ -38,6 +38,7 @@ public class IndexingJobEntity {
     private UUID executionId;
     private Instant executionCreatedAt;
     private Instant queuedAt;
+    private String sourceTraceparent;
 
     public void start(Instant now) {
         status = IndexingJobStatus.PROCESSING;

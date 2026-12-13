@@ -15,6 +15,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+@lombok.extern.slf4j.Slf4j
 final class FfmpegAudioDecoder {
     private final String ffmpegBinary;
     private final AudioProbe probe;
@@ -46,9 +47,7 @@ final class FfmpegAudioDecoder {
             });
 
             byte[] pcmBytes = telemetry.measure(operation, "ffmpeg", () -> {
-                Process process = new ProcessBuilder(command(file))
-                        .redirectError(ProcessBuilder.Redirect.DISCARD)
-                        .start();
+                Process process = new ProcessBuilder(command(file)).start();
                 byte[] output = readProcessOutput(process);
                 int exitCode = process.exitValue();
                 if (exitCode != 0) {
@@ -62,7 +61,7 @@ final class FfmpegAudioDecoder {
         } catch (IOException exception) {
             throw new IllegalStateException("Could not decode audio with FFmpeg", exception);
         } finally {
-            deleteInputFile(inputFile);
+            deleteInputFile(inputFile, operation, telemetry);
         }
     }
 
@@ -81,6 +80,18 @@ final class FfmpegAudioDecoder {
 
     private byte[] readProcessOutput(Process process) {
         try (ExecutorService outputReader = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<String> diagnostics = outputReader.submit(() -> {
+                try (InputStream input = process.getErrorStream();
+                        var captured = new java.io.ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[1024];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        int remaining = 4096 - captured.size();
+                        if (remaining > 0) captured.write(buffer, 0, Math.min(remaining, count));
+                    }
+                    return captured.toString(java.nio.charset.StandardCharsets.UTF_8);
+                }
+            });
             Future<byte[]> output = outputReader.submit(() -> {
                 try {
                     return BoundedProcessOutput.read(
@@ -101,6 +112,12 @@ final class FfmpegAudioDecoder {
                 throw new AudioInputRejectedException(ErrorCode.AUDIO_DECODE_TIMEOUT, "Audio decoding was interrupted");
             }
             try {
+                if (process.exitValue() != 0)
+                    log.atWarn()
+                            .addKeyValue("event", "audio.ffmpeg_failed")
+                            .addKeyValue("exit_code", process.exitValue())
+                            .addKeyValue("stderr", diagnostics.get())
+                            .log("FFmpeg decode failed");
                 return output.get();
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
@@ -144,13 +161,14 @@ final class FfmpegAudioDecoder {
                 CanonicalAudioFormat.FFMPEG_OUTPUT_PIPE);
     }
 
-    private void deleteInputFile(Path inputFile) {
+    private void deleteInputFile(Path inputFile, String operation, PipelineTelemetry telemetry) {
         if (inputFile == null) {
             return;
         }
         try {
             Files.deleteIfExists(inputFile);
         } catch (IOException ignored) {
+            telemetry.count("hashtune.cleanup.failures", operation + "_temp", "error");
             // Temporary-file cleanup must not hide the decoding result
         }
     }

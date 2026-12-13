@@ -20,9 +20,9 @@ def command(program, *args):
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
     except subprocess.TimeoutExpired as error:
-        raise TimeoutError(f"{program} nie zakończył się w ciągu 90 sekund.") from error
+        raise TimeoutError(f"{program} timed out after 90 seconds.") from error
     if result.returncode:
-        raise ValueError(result.stderr.decode("utf-8", "replace").strip() or f"Błąd {program}")
+        raise ValueError(result.stderr.decode("utf-8", "replace").strip() or f"{program} failed")
     return result.stdout
 
 
@@ -35,13 +35,13 @@ def metadata(source):
     streams = info.get("streams", [])
     audio = next((s for s in streams if s["codec_type"] == "audio"), None)
     if audio is None:
-        raise ValueError("Nie znaleziono ścieżki audio.")
+        raise ValueError("No audio stream found.")
     fmt = info["format"]
     tags = {key.lower(): value for tags in (fmt.get("tags", {}), audio.get("tags", {})) for key, value in tags.items()}
     raw_duration = audio.get("duration")
     duration = float(raw_duration if raw_duration not in (None, "N/A") else fmt.get("duration", 0))
     if not math.isfinite(duration) or duration <= 0:
-        raise ValueError("Nie można ustalić długości audio.")
+        raise ValueError("Could not determine audio duration.")
     cover = next((s["index"] for s in streams if s.get("disposition", {}).get("attached_pic")), None)
     return {
         "source_audio": str(source), "source_duration_ms": int(duration * 1000),
@@ -74,7 +74,7 @@ def cut(source, start, duration, filters=None):
                  "-map", "0:a:0", *(["-af", filters] if filters else []), "-ac", 1, "-ar", RATE, "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1")
     samples = np.frombuffer(raw, dtype="<f4")
     if not samples.size or not np.isfinite(samples).all():
-        raise ValueError("Fragment jest pusty albo uszkodzony.")
+        raise ValueError("The clip is empty or damaged.")
     return samples
 
 
@@ -100,7 +100,7 @@ def mix(samples, color, snr, seed):
     noise -= noise.mean()
     rms = np.linalg.norm(samples.astype(np.float64)) / math.sqrt(samples.size)
     if rms < 1 / 32768 or not np.any(noise):
-        raise ValueError("Nie można ustawić SNR dla ciszy lub zbyt krótkiego fragmentu.")
+        raise ValueError("Cannot set SNR for a silent or very short clip.")
     noise *= rms * 10 ** (-snr / 20) / (np.linalg.norm(noise) / math.sqrt(noise.size))
     mixed = samples + noise
     gain = min(1.0, 0.99 / max(0.99, float(np.max(np.abs(mixed)))))
@@ -114,7 +114,7 @@ def plan(total, options, rng):
     if options["length_range"]:
         minimum, maximum = lengths
         if minimum > available:
-            raise ValueError("Utwór za krótki przy wybranej pozycji i długości.")
+            raise ValueError("The track is too short for this start time and duration.")
         choices = (rng.randint(minimum, min(maximum, available)) for _ in range(options["count"]))
     else:
         choices = (length for _ in range(options["count"]) for length in lengths if length <= available)
@@ -125,7 +125,7 @@ def plan(total, options, rng):
         planned = True
         yield start, length
     if not planned:
-        raise ValueError("Utwór za krótki przy wybranej pozycji i długości.")
+        raise ValueError("The track is too short for this start time and duration.")
 
 
 def import_ids(report):
@@ -194,7 +194,7 @@ def clips(source, folder, options, expected_id):
     length = options["duration_ms"]
     positions = track["source_duration_ms"] - length + 1
     if positions < options["count"]:
-        raise ValueError("Utwór za krótki na tyle różnych fragmentów.")
+        raise ValueError("The track is too short for this many distinct clips.")
     rng = random.Random(options["seed"])
     starts = rng.sample(range(positions), options["count"])
     rows = []
@@ -204,7 +204,7 @@ def clips(source, folder, options, expected_id):
         filters = FILTERS.get(preset)
         samples = cut(source, start, length, filters)
         if abs(len(samples) - length * RATE / 1000) > 1:
-            raise ValueError("Nie udało się odczytać całego fragmentu.")
+            raise ValueError("Could not read the full clip.")
         if filters:
             transforms.append(dict(type="ffmpeg", filters=filters))
         if preset in NOISE or preset == "poor_microphone":

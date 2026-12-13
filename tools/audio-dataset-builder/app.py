@@ -11,13 +11,13 @@ import audio
 import dataset
 
 DEFAULT_OUTPUT = Path.home() / "HashTune Datasets"
-FILE_TYPES = [("Audio", tuple(f"*{ext}" for ext in sorted(audio.EXTENSIONS))), ("Wszystkie pliki", "*")]
+FILE_TYPES = [("Audio", tuple(f"*{ext}" for ext in sorted(audio.EXTENSIONS))), ("All files", "*")]
 
 
 def number(text, minimum, maximum, integer=False):
     value = int(text) if integer else float(text.replace(",", "."))
     if not math.isfinite(value) or not minimum <= value <= maximum:
-        raise ValueError(f"Wartość musi być między {minimum} i {maximum}.")
+        raise ValueError(f"Enter a value between {minimum} and {maximum}.")
     return value
 
 
@@ -37,8 +37,8 @@ class Lab:
         self.stop = threading.Event()
         self.inbox = queue.SimpleQueue()
         self.output = tk.StringVar(value=str(DEFAULT_OUTPUT))
-        self.source = tk.StringVar(value="Wybierz folder, pliki lub dwa utwory demo.")
-        self.status = tk.StringVar(value="Gotowe do pracy")
+        self.source = tk.StringVar(value="Choose a folder, select files, or load two demo tracks.")
+        self.status = tk.StringVar(value="Ready")
         self.controls = []
 
         root.title("HashTune · Dataset Lab")
@@ -63,13 +63,13 @@ class Lab:
 
         page = ttk.Frame(root, padding=(24, 18))
         page.pack(fill="both", expand=True)
-        ttk.Label(page, text="HASHTUNE  /  NARZĘDZIA", style="Muted.TLabel").pack(anchor="w")
+        ttk.Label(page, text="HASHTUNE  /  TOOLS", style="Muted.TLabel").pack(anchor="w")
         ttk.Label(page, text="Dataset Lab", style="Title.TLabel").pack(anchor="w", pady=(1, 0))
-        ttk.Label(page, text="Przygotuj próbki do testów rozpoznawania muzyki.", style="Muted.TLabel").pack(anchor="w", pady=(0, 12))
+        ttk.Label(page, text="Create audio clips to test music recognition.", style="Muted.TLabel").pack(anchor="w", pady=(0, 12))
         output_row = ttk.Frame(page)
         output_row.pack(fill="x", pady=(0, 12))
-        ttk.Label(output_row, text="Zapis do").pack(side="left", padx=(0, 10))
-        self.button(output_row, "Zmień…", self.pick_output).pack(side="right")
+        ttk.Label(output_row, text="Save to").pack(side="left", padx=(0, 10))
+        self.button(output_row, "Change…", self.pick_output).pack(side="right")
         ttk.Entry(output_row, textvariable=self.output, state="readonly").pack(side="left", fill="x", expand=True, padx=(0, 8))
 
         tabs = ttk.Notebook(page)
@@ -82,8 +82,8 @@ class Lab:
         self.progress = ttk.Progressbar(footer)
         self.progress.pack(fill="x")
         ttk.Label(footer, textvariable=self.status, style="Muted.TLabel", wraplength=670).pack(fill="x", pady=(6, 4))
-        self.button(footer, "Wznów kolejkę…", self.resume).pack(side="left")
-        self.pause = ttk.Button(footer, text="Wstrzymaj", command=self.stop_work, state="disabled")
+        self.button(footer, "Resume queue…", self.resume).pack(side="left")
+        self.pause = ttk.Button(footer, text="Pause", command=self.stop_work, state="disabled")
         self.pause.pack(side="left", padx=8)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(100, self.poll)
@@ -110,15 +110,15 @@ class Lab:
 
     def batch_tab(self, tabs):
         body = ttk.Frame(tabs, padding=16)
-        tabs.add(body, text="Próbki")
-        ttk.Label(body, text="Wytnij próbki z utworów", style="Section.TLabel").pack(anchor="w")
+        tabs.add(body, text="Clips")
+        ttk.Label(body, text="Create clips from tracks", style="Section.TLabel").pack(anchor="w")
         choices = ttk.Frame(body)
         choices.pack(fill="x", pady=(8, 4))
-        for text, action in (("Folder…", self.pick_library), ("Pliki…", self.pick_files), ("Załaduj demo", self.load_demo), ("Raport importu…", self.pick_report)):
+        for text, action in (("Folder…", self.pick_library), ("Files…", self.pick_files), ("Load demo", self.load_demo), ("Import report…", self.pick_report)):
             self.button(choices, text, action).pack(side="left", padx=(0, 8))
         ttk.Label(body, textvariable=self.source, style="Muted.TLabel", wraplength=625).pack(anchor="w", pady=(0, 8))
         limit, count, duration, seed = self.fields(body, 0,
-            ("Limit utworów", "Próbki / utwór", "Długość [s]", "Seed (opcjonalny)"), ("10", "1", "5", ""))
+            ("Track limit", "Clips per track", "Duration (s)", "Seed (optional)"), ("10", "1", "5", ""))
         ttk.Label(body, text="Preset", style="Muted.TLabel").pack(anchor="w", pady=(12, 3))
         preset = ttk.Combobox(body, state="readonly", values=[
             key.replace("_", " ").title() for key in audio.PRESETS])
@@ -130,7 +130,7 @@ class Lab:
                 tracks = min(int(limit.get()), len(self.files)) if self.files else int(limit.get())
                 n = tracks * int(count.get())
                 size = n * float(duration.get().replace(",", ".")) * audio.RATE * 2
-                estimate.set(f"Do {n} próbek · ok. {size / 1e6:.1f} MB WAV")
+                estimate.set(f"Clip limit: {n} · Estimated WAV size: {size / 1e6:.1f} MB")
             except ValueError:
                 estimate.set("")
         for variable in (limit, count, duration, self.source):
@@ -140,42 +140,42 @@ class Lab:
         summary.pack(fill="x", pady=(10, 0))
         ttk.Label(summary, textvariable=estimate, style="Muted.TLabel").pack(side="left")
         export_csv = tk.BooleanVar()
-        ttk.Checkbutton(summary, text="Eksport CSV", variable=export_csv).pack(side="right")
+        ttk.Checkbutton(summary, text="Export CSV", variable=export_csv).pack(side="right")
 
         def start_batch():
             def prepare():
                 if not self.library and not self.files:
-                    raise ValueError("Najpierw wybierz folder, pliki albo demo.")
+                    raise ValueError("Choose a folder, select files, or load the demo first.")
                 options = dataset.settings(audio.PRESETS[preset.current()], float(duration.get().replace(",", ".")),
                                            int(count.get()), int(limit.get()), int(seed.get()) if seed.get().strip() else None,
                                            export_csv.get())
                 output, library, files, report = Path(self.output.get()), self.library, self.files, self.report
-                self.start(lambda: dataset.queue_tracks(output, library, files, options, report, self.stop, self.progress_event), "Przygotowanie kolejki…", "Wstrzymaj")
+                self.start(lambda: dataset.queue_tracks(output, library, files, options, report, self.stop, self.progress_event), "Preparing queue…", "Pause")
             self.validate(prepare)
 
-        self.button(body, "Generuj WAV + JSONL", start_batch, True).pack(anchor="w", pady=(12, 0))
+        self.button(body, "Generate clips", start_batch, True).pack(anchor="w", pady=(12, 0))
 
     def microphone_tab(self, tabs):
         body = ttk.Frame(tabs, padding=16)
-        tabs.add(body, text="Mikrofon")
-        ttk.Label(body, text="Nagraj utwór z otoczenia", style="Section.TLabel").pack(anchor="w")
-        ttk.Label(body, text="Wskaż jeden plik jako wzorzec, a następnie odtwórz utwór np. z telefonu.", style="Muted.TLabel", wraplength=620).pack(anchor="w")
-        self.button(body, "Wybierz utwór…", self.pick_reference).pack(anchor="w", pady=8)
+        tabs.add(body, text="Microphone")
+        ttk.Label(body, text="Record music with a microphone", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(body, text="Choose a reference track, then play it on a phone or speaker while recording.", style="Muted.TLabel", wraplength=620).pack(anchor="w")
+        self.button(body, "Choose track…", self.pick_reference).pack(anchor="w", pady=8)
         track_row = ttk.Frame(body)
         track_row.pack(fill="x", pady=(0, 8))
         self.art_label = ttk.Label(track_row)
         self.art_label.pack(side="left", padx=(0, 10))
-        self.track_label = ttk.Label(track_row, text="Nie wybrano utworu", wraplength=540)
+        self.track_label = ttk.Label(track_row, text="No track selected", wraplength=540)
         self.track_label.pack(side="left")
         device_row = ttk.Frame(body)
         device_row.pack(fill="x")
-        ttk.Label(device_row, text="Mikrofon").pack(side="left", padx=(0, 8))
-        self.device = ttk.Combobox(device_row, state="readonly", values=("Domyślne wejście systemu",), width=35)
+        ttk.Label(device_row, text="Microphone").pack(side="left", padx=(0, 8))
+        self.device = ttk.Combobox(device_row, state="readonly", values=("Default input device",), width=35)
         self.device.current(0)
         self.device.pack(side="left", fill="x", expand=True)
-        self.button(device_row, "Odśwież", self.refresh_devices).pack(side="left", padx=(8, 0))
-        self.timing = self.fields(body, 1, ("Długość [s]", "Krok [s]", "Pomiń początek [s]", "Pomiń koniec [s]"), ("8", "8", "0", "0"))
-        self.record_button = self.button(body, "Rozpocznij nagrywanie", lambda: self.validate(self.record), True)
+        self.button(device_row, "Refresh", self.refresh_devices).pack(side="left", padx=(8, 0))
+        self.timing = self.fields(body, 1, ("Duration (s)", "Start interval (s)", "Trim start (s)", "Trim end (s)"), ("8", "8", "0", "0"))
+        self.record_button = self.button(body, "Start recording", lambda: self.validate(self.record), True)
         self.record_button.pack(anchor="w", pady=12)
         self.record_button.configure(state="disabled")
 
@@ -197,21 +197,21 @@ class Lab:
             self.describe_source()
 
     def pick_report(self):
-        value = filedialog.askopenfilename(filetypes=[("Raport JSONL", "*.jsonl")])
+        value = filedialog.askopenfilename(filetypes=[("JSONL report", "*.jsonl")])
         if value:
             self.report = Path(value)
             self.describe_source()
 
     def describe_source(self):
-        label = f"Wybrane pliki: {len(self.files)}" if self.files else str(self.library or "Nie wybrano źródła")
-        self.source.set(label + (f"  ·  Raport: {self.report.name}" if self.report else ""))
+        label = f"Selected files: {len(self.files)}" if self.files else str(self.library or "No source selected")
+        self.source.set(label + (f"  ·  Report: {self.report.name}" if self.report else ""))
 
     def load_demo(self):
         def load():
             library = dataset.demo(DEFAULT_OUTPUT / "demo-input")
             self.inbox.put(("demo", library))
-            return "Załadowano demo. Kliknij Generuj WAV + JSONL."
-        self.start(load, "Tworzenie zestawu demo…")
+            return "Demo loaded. Select Generate clips to start."
+        self.start(load, "Creating demo tracks…")
 
     def pick_reference(self):
         value = filedialog.askopenfilename(filetypes=FILE_TYPES, initialdir=str(self.library or Path.home()))
@@ -222,8 +222,8 @@ class Lab:
                 track, stream = audio.metadata(source)
                 cover = audio.artwork(source, stream)
                 self.inbox.put(("reference", (source, track, cover)))
-                return "Utwór gotowy do nagrania."
-            self.start(load, "Odczyt metadanych utworu…")
+                return "Reference track ready."
+            self.start(load, "Reading track metadata…")
 
     def refresh_devices(self):
         def load():
@@ -231,8 +231,8 @@ class Lab:
             devices = [(i, f"{item['name']} · {sd.query_hostapis(item['hostapi'])['name']}")
                        for i, item in enumerate(sd.query_devices()) if item["max_input_channels"] > 0]
             self.inbox.put(("devices", devices))
-            return f"Znaleziono wejścia audio: {len(devices)}"
-        self.start(load, "Wyszukiwanie mikrofonów…")
+            return f"Audio inputs found: {len(devices)}"
+        self.start(load, "Finding microphones…")
 
     def record(self):
         source, track, cover = self.reference
@@ -244,31 +244,31 @@ class Lab:
             expected = audio.track_id(source, library, audio.import_ids(report)) if library and report else None
             return dataset.record(output, track, cover, expected, device, timing, self.stop,
                                   lambda text: self.inbox.put(("status", text)))
-        self.start(capture, "Uruchamianie mikrofonu…", "Zatrzymaj i podziel")
+        self.start(capture, "Starting microphone…", "Stop and split")
 
     def resume(self):
-        value = filedialog.askopenfilename(initialdir=self.output.get(), filetypes=[("Kolejka Dataset Lab", "queue.sqlite")])
+        value = filedialog.askopenfilename(initialdir=self.output.get(), filetypes=[("Dataset Lab queue", "queue.sqlite")])
         if value:
-            self.start(lambda: dataset.run_queue(Path(value).resolve(), self.stop, self.progress_event), "Wznawianie kolejki…", "Wstrzymaj")
+            self.start(lambda: dataset.run_queue(Path(value).resolve(), self.stop, self.progress_event), "Resuming queue…", "Pause")
 
     def validate(self, action):
         try:
             action()
         except ValueError as error:
-            messagebox.showerror("Sprawdź ustawienia", str(error), parent=self.root)
+            messagebox.showerror("Check settings", str(error), parent=self.root)
 
     def start(self, action, status, stop_label=None):
         if self.worker is not None:
             return
         if not all(shutil.which(exe) for exe in ("ffmpeg", "ffprobe")):
-            messagebox.showerror("Brak FFmpeg", "Zainstaluj FFmpeg i dodaj ffmpeg oraz ffprobe do PATH.", parent=self.root)
+            messagebox.showerror("FFmpeg not found", "Install FFmpeg and add ffmpeg and ffprobe to PATH.", parent=self.root)
             return
         self.stop.clear()
         self.status.set(status)
         self.progress.configure(value=0)
         for button in self.controls:
             button.configure(state="disabled")
-        self.pause.configure(text=stop_label or "Wstrzymaj", state="normal" if stop_label else "disabled")
+        self.pause.configure(text=stop_label or "Pause", state="normal" if stop_label else "disabled")
 
         def execute():
             try:
@@ -292,7 +292,7 @@ class Lab:
                 self.status.set(value)
             elif event == "devices":
                 self.devices = [None, *(index for index, _ in value)]
-                self.device.configure(values=("Domyślne wejście systemu", *(name for _, name in value)))
+                self.device.configure(values=("Default input device", *(name for _, name in value)))
                 self.device.current(0)
             elif event == "demo":
                 self.library, self.files, self.report = value, (), None
@@ -312,15 +312,15 @@ class Lab:
                     button.configure(state="normal")
                 self.record_button.configure(state="normal" if self.reference else "disabled")
                 self.pause.configure(state="disabled")
-                self.status.set(value if event == "done" else "Operacja nie powiodła się.")
+                self.status.set(value if event == "done" else "Operation failed.")
                 if event == "error":
-                    messagebox.showerror("Błąd", value, parent=self.root)
+                    messagebox.showerror("Error", value, parent=self.root)
         self.root.after(100, self.poll)
 
     def stop_work(self):
         self.stop.set()
         self.pause.configure(state="disabled")
-        self.status.set("Zatrzymywanie…")
+        self.status.set("Stopping…")
 
     def close(self):
         if self.worker is None:

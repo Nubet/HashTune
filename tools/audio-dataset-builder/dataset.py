@@ -31,9 +31,9 @@ def write_jsonl(path, rows):
 
 def settings(preset="clean", duration=5, count=1, limit=10, seed=None, export_csv=False):
     if preset not in audio.PRESETS or not 0.1 <= duration <= 120:
-        raise ValueError("Wybierz preset i długość od 0,1 do 120 sekund.")
+        raise ValueError("Choose a preset and a duration between 0.1 and 120 seconds.")
     if not 1 <= count <= 100 or limit < 1:
-        raise ValueError("Podaj dodatni limit utworów i od 1 do 100 próbek na utwór.")
+        raise ValueError("Set the track limit to at least 1 and choose 1 to 100 clips per track.")
     return dict(preset=preset, duration_ms=round(duration * 1000), count=count, limit=limit,
                 seed=random.getrandbits(53) if seed is None else seed, export_csv=export_csv)
 
@@ -67,8 +67,8 @@ class Result:
     complete: bool
 
     def __str__(self):
-        status = "Zakończono" if self.complete else "Wstrzymano"
-        return f"{status} · błędy: {self.failures} · {self.run}"
+        status = "Completed" if self.complete else "Paused"
+        return f"{status} · Errors: {self.failures} · {self.run}"
 
 
 def scan(library, stop):
@@ -84,9 +84,9 @@ def scan(library, stop):
 def queue_tracks(output, library, files, options, report, stop, update):
     if not files:
         if not library.is_dir():
-            raise ValueError("Wybierz folder z muzyką albo konkretne pliki.")
+            raise ValueError("Choose a music folder or select audio files.")
         if output.is_relative_to(library):
-            raise ValueError("Wybierz folder wynikowy poza folderem muzyki.")
+            raise ValueError("Choose an output folder outside the music folder.")
         files = scan(library, stop)
     else:
         files = sorted(set(files))
@@ -95,12 +95,12 @@ def queue_tracks(output, library, files, options, report, stop, update):
         files = heapq.nsmallest(options["limit"], files, key=lambda _: rng.random())
     files = sorted(files)
     if stop.is_set():
-        return "Przerwano skanowanie folderu."
+        return "Folder scan canceled."
     if not files:
-        raise ValueError("Nie znaleziono plików audio.")
+        raise ValueError("No audio files found.")
     ids = audio.import_ids(report)
     seeds = random.Random(options["seed"])
-    run = new_run(output, "szum" if options.get("variants") else "fragmenty")
+    run = new_run(output, "noise" if options.get("variants") else "clips")
     db = run / "queue.sqlite"
     with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, source TEXT, track_id TEXT, options TEXT, rows TEXT, error TEXT)")
@@ -178,9 +178,9 @@ def run_queue(db, stop, update):
                 export(run, conn, config, total, done, failures)
         except sqlite3.OperationalError as error:
             if "locked" in str(error):
-                raise ValueError("Ta kolejka jest już uruchomiona w innym oknie.") from error
+                raise ValueError("This queue is already running in another window.") from error
             raise
-    update(done, total, f"{done}/{total} utworów · błędy: {failures}")
+    update(done, total, f"{done}/{total} tracks · Errors: {failures}")
     return Result(run, failures, done == total)
 
 
@@ -208,9 +208,9 @@ def record(output, track, cover, expected_id, device, timing, stop, update):
 
     info = sd.query_devices(device, "input")
     rate = round(info["default_samplerate"])
-    run = new_run(output, "mikrofon")
+    run = new_run(output, "microphone")
     capture = run / "recording.wav"
-    update(f"● Nagrywanie · {track['title']}")
+    update(f"● Recording · {track['title']}")
     frames = overruns = 0
     with sd.RawInputStream(device=device, channels=1, dtype="int16", samplerate=rate) as stream, wave.open(str(capture), "wb") as raw:
         raw.setparams((1, 2, rate, 0, "NONE", "not compressed"))
@@ -219,11 +219,11 @@ def record(output, track, cover, expected_id, device, timing, stop, update):
             raw.writeframesraw(block)
             frames += len(block) // 2
             overruns += int(overflow)
-    update("Dzielenie nagrania…")
+    update("Splitting recording…")
     count = export_recording(capture, track, cover, expected_id, info["name"], timing, frames * 1000 // rate, overruns)
     if not count:
-        return f"Za krótkie na pełny fragment. Nagranie: {capture}"
-    return f"Zapisano {count} próbek: {run}"
+        return f"Recording too short for a full clip. Saved to: {capture}"
+    return f"Clips saved: {count} · {run}"
 
 
 def export_recording(capture, track, cover, expected_id, device, timing, duration, overruns):

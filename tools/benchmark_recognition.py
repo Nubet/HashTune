@@ -207,6 +207,9 @@ def summarize(rows):
     offsets = [row["offset_error_ms"] for row in rows if "offset_error_ms" in row]
     return {
         "samples": len(rows),
+        "accuracy": (counts["correct_match"] + counts["correct_rejection"]) / len(rows) if rows else None,
+        "false_negative_rate": counts["no_match"] / positive if positive else None,
+        "wrong_match_rate": counts["wrong_match"] / positive if positive else None,
         "outcomes": dict(counts),
         "errors": counts["error"],
         "positive_accuracy": counts["correct_match"] / positive if positive else None,
@@ -263,6 +266,9 @@ def collect_diagnostics(rows, grafana, wait):
                     or row["outcome"] == "error"
                     and any(log.get("outcome") == "error" for log in logs)
                 ):
+                    row["candidates"] = next(
+                        (log["candidates"] for log in logs if log.get("event") == "recognition.candidates"), []
+                    )
                     row["stages_ms"] = {
                         log["operation"] + "." + log["stage"]: log["duration_ms"]
                         for log in logs
@@ -401,6 +407,7 @@ def run(args):
                             "sequence": row["sequence"],
                             "stages_ms": row["stages_ms"],
                             "engine": row["engine"],
+                            "candidates": row["candidates"],
                         },
                     )
         groups = defaultdict(list)
@@ -471,6 +478,10 @@ def compare(baseline, candidate):
         "baseline": before["label"],
         "candidate": after["label"],
         "latency_ratio": ratios,
+        "quality": {
+            metric: {"baseline": a.get(metric), "candidate": b.get(metric)}
+            for metric in ("accuracy", "false_negative_rate", "wrong_match_rate")
+        },
         "resources": {"baseline": a.get("resources"), "candidate": b.get("resources")},
         "positive_accuracy": {
             "baseline": a["positive_accuracy"],

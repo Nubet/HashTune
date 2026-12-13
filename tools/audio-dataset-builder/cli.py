@@ -10,7 +10,7 @@ import dataset
 
 def main():
     parser = argparse.ArgumentParser(description="HashTune Dataset Lab")
-    parser.add_argument("source", type=Path, help="Folder, plik audio albo queue.sqlite")
+    parser.add_argument("source", type=Path, help="Folder, audio file, or queue.sqlite")
     parser.add_argument("--output", type=Path, default=Path.home() / "HashTune Datasets")
     parser.add_argument("--preset", choices=audio.PRESETS, default="clean")
     parser.add_argument("--limit", type=int, default=10)

@@ -20,6 +20,21 @@ STAGES = ("decode_ms", "fingerprint_ms", "lookup_ms", "match_ms", "engine_total_
 CATALOG = ("catalogId", "indexedTracks", "fingerprintRows")
 
 
+def container_timings(rows, app, since):
+    """Read structured logs outside the timed interval, matching exact trace IDs."""
+    pending = {row["trace_id"]: row for row in rows}
+    logs = subprocess.check_output(["docker", "logs", "--since", since, app],
+                                   stderr=subprocess.STDOUT, timeout=120)
+    for line in logs.splitlines():
+        if b'recognition.benchmark' not in line:
+            continue
+        event = json.loads(line)
+        if event.get("event") == "recognition.benchmark":
+            row = pending.pop(event.get("traceId"), None)
+            if row is not None:
+                row["engine"] = {k: event[k] for k in STAGES}
+
+
 def docker(*args):
     return subprocess.check_output(["docker", *args], text=True, timeout=120).strip()
 
@@ -97,6 +112,7 @@ def collect(args):
         raise ValueError("Wrong storage mode")
     workload = dict(seed=args.seed, workers=args.workers, trials=args.trials,
                     passes=args.passes, samples=len(samples), timeout=60, reset="docker-restart-v1")
+    workload["timings"] = "loki" if args.grafana else "docker"
     runner = hashlib.sha256(Path(__file__).read_bytes() + Path(api.__file__).read_bytes()).hexdigest()
     header = dict(type="run", schema="paired-http-v1", context=fixed, dataset_id=digest, runner=runner,
                   environment=environment, scoring=api.SCORING, workload=workload,
@@ -128,7 +144,11 @@ def collect(args):
             if (signature(previous) != fixed or
                     previous["resources"]["processStartedAt"] != current["resources"]["processStartedAt"]):
                 raise RuntimeError("Catalog or application changed during trial")
-            api.collect_diagnostics(measured, args.grafana, args.wait)
+            if args.grafana:
+                api.collect_diagnostics(measured, args.grafana, args.wait)
+            else:
+                since = str(current["resources"]["processStartedAt"] // 1000)
+                container_timings(measured, args.app, since)
             for row in measured:
                 api.write_json(output, dict(type="timing", trace_id=row["trace_id"],
                                             engine=row.get("engine", {}), stages=row.get("stages_ms", {})))
@@ -144,7 +164,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("dataset", "plan", "environment", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    for name in ("app", "db", "grafana"):
+    parser.add_argument("--grafana", help="Use Loki instead of structured Docker logs")
+    for name in ("app", "db"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--storage", choices=["postgres", "rocksdb"], required=True)
     parser.add_argument("--backend", default="http://127.0.0.1:8080")

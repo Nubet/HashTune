@@ -244,7 +244,8 @@ def recognize(base, token, sample, timeout):
             error=error.read(4096).decode("utf-8", errors="replace"),
         )
     except (OSError, ValueError, KeyError, TypeError) as error:
-        row.update(outcome="error", error=str(error))
+        row.update(outcome="error", error=str(error),
+                   timeout=isinstance(getattr(error, "reason", error), TimeoutError))
     row["latency_ms"] = (time.perf_counter_ns() - start) / 1e6
     return row
 
@@ -276,6 +277,7 @@ def summarize(rows):
         "wrong_match_rate": counts["wrong_match"] / positive if positive else None,
         "outcomes": dict(counts),
         "errors": counts["error"],
+        "timeouts": sum(bool(r.get("timeout")) for r in rows),
         "positive_accuracy": songs / positive if positive else None,
         "negative_false_positive_rate": counts["false_positive"] / negative
         if negative

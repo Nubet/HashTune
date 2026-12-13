@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import statistics
 from collections import defaultdict
 from pathlib import Path
 
@@ -69,6 +70,13 @@ def distribution(values):
     return {f"p{p}": api.percentile(values, p / 100) for p in (50, 95, 99)}
 
 
+def spread(values):
+    mean = statistics.mean(values)
+    deviation = statistics.stdev(values) if len(values) > 1 else None
+    return dict(mean=mean, minimum=min(values), maximum=max(values), sample_sd=deviation,
+                cv=deviation / mean if mean and deviation is not None else None)
+
+
 def summarize(run, phase):
     header, rows, durations = run
     measured = [r for r in rows.values() if r["phase"] == phase]
@@ -81,7 +89,10 @@ def summarize(run, phase):
         seconds = sum(t for (i, p, _), t in durations.items() if i == trial and p == phase)
         trials.append(dict(trial=trial, requests_per_second=len(subset) / seconds,
                            **api.summarize(subset)))
-    return dict(**api.summarize(measured), trials=trials,
+    seconds = sum(t for (_, p, _), t in durations.items() if p == phase)
+    return dict(**api.summarize(measured), trials=trials, requests_per_second=len(measured) / seconds,
+                across_trials=dict(p95_ms=spread([t["latency_ms"]["p95"] for t in trials]),
+                                   requests_per_second=spread([t["requests_per_second"] for t in trials])),
                 unique_clips=len({r["checksum"] for r in measured}),
                 presets={name: api.summarize(group) for name, group in groups.items()},
                 engine={k: distribution([r["engine"][k] for r in measured]) for k in STAGES})
@@ -93,6 +104,11 @@ def comparable(header):
     runtime = context.pop("runtime").copy()
     runtime.pop("fingerprintStorage")
     return context, runtime, header["runner"], header["dataset_id"], header["client"], header["workload"], header["environment"]
+
+
+def result(row):
+    payload = row["response"]
+    return [row["outcome"], (payload.get("track") or {}).get("id"), payload.get("matchedAtMs")]
 
 
 def compare(before, after):
@@ -108,9 +124,6 @@ def compare(before, after):
             raise ValueError("Unpaired input or different request order")
         if left["phase"] == "warmup":
             continue
-        def result(row):
-            payload = row["response"]
-            return [row["outcome"], (payload.get("track") or {}).get("id"), payload.get("matchedAtMs")]
         if result(left) != result(right):
             changes.append(dict(position=position, path=left["path"], before=result(left), after=result(right)))
     report = {"baseline": before[0], "candidate": after[0], "changes": changes, "parity": not changes}

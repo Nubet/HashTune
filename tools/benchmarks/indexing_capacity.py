@@ -49,7 +49,7 @@ def snapshot(args):
                                                 if line.startswith("usage_usec"))),
                     backend_log_allocated_bytes=int(command("docker", "exec", args.api,
                                                              "du", "-sk", "/var/log/hashtune").split()[0]) * 1024,
-                    minio_allocated_bytes=int(command("docker", "exec", args.storage,
+                    rustfs_allocated_bytes=int(command("docker", "exec", args.storage,
                                                      "du", "-sk", "/data").split()[0]) * 1024,
                     postgres_allocated_bytes=int(command("docker", "exec", args.db,
                                                         "du", "-sk", "/var/lib/postgresql/data").split()[0]) * 1024)

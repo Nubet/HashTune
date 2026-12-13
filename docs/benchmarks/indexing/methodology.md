@@ -16,7 +16,7 @@ See the [first baseline](results/2026-12-13-baseline.md) for a complete example.
 
 | Setting | Value |
 | --- | --- |
-| Initial data | Empty PostgreSQL and MinIO volumes in a dedicated Docker project |
+| Initial data | Empty PostgreSQL and RustFS volumes in a dedicated Docker project |
 | Input | AAC/M4A files, sorted and shuffled with seed 813 |
 | Profiles | observability, benchmark |
 | Indexing pool | 1 worker |
@@ -89,7 +89,7 @@ space inside the Docker VM.
 
 Samples are taken between tracks, about every 30 seconds. Long tracks can extend
 this interval. Sampling adds overhead to the measurement. Backend CPU includes
-FFmpeg, but excludes PostgreSQL and MinIO. Memory samples can miss short peaks.
+FFmpeg, but excludes PostgreSQL and RustFS. Memory samples can miss short peaks.
 
 A local JAR can report revision=unknown. Keep its SHA-256 and source commit.
 Do not use unknown as a version identifier.
@@ -103,7 +103,7 @@ Do not use unknown as a version identifier.
 | pg_database_size | Entire application database |
 | PostgreSQL volume allocation | Database files, WAL, and other PostgreSQL data |
 | WAL bytes | Current reusable allocation, not cumulative writes |
-| MinIO allocation | Retained audio, artwork, and object metadata |
+| RustFS allocation | Retained audio, artwork, and object metadata |
 | Backend log allocation | Cost of detailed pipeline logging |
 
 These measurements overlap. Do not add them together. They exclude Docker VM

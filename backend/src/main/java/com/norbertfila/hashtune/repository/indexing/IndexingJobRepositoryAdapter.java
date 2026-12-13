@@ -104,6 +104,10 @@ public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
                 .executionId(job.executionId())
                 .executionCreatedAt(job.executionCreatedAt())
                 .queuedAt(job.queuedAt())
+                .sourceTraceparent(
+                        job.sourceTraceparent() == null
+                                ? com.norbertfila.hashtune.telemetry.ExecutionTrace.capture()
+                                : job.sourceTraceparent())
                 .build();
     }
 
@@ -122,6 +126,7 @@ public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
                 job.getNextAttemptAt(),
                 job.getExecutionId(),
                 job.getExecutionCreatedAt(),
-                job.getQueuedAt());
+                job.getQueuedAt(),
+                job.getSourceTraceparent());
     }
 }

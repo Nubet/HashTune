@@ -15,7 +15,7 @@ def get(base, path, **params):
         return json.load(response)
 
 
-def check(base):
+def check(base, require_trace=False):
     prometheus = "/api/datasources/proxy/uid/prometheus/api/v1/"
     up = get(base, prometheus + "query", query='up{job="hashtune"}')
     if not up["data"]["result"] or any(float(row["value"][1]) != 1 for row in up["data"]["result"]):
@@ -41,18 +41,29 @@ def check(base):
                query='{service_name="hashtune-backend"} | json', limit=10)
     if not logs["data"]["result"]:
         raise RuntimeError("No backend JSON logs reached Loki")
-    print(f"OK: backend scrape, fresh queue, {checked} dashboard queries, alerts and JSON logs")
+    if require_trace:
+        correlated = get(base, "/api/datasources/proxy/uid/loki/loki/api/v1/query_range",
+                         query='{service_name="hashtune-backend"} | json | event = "pipeline.stage" | traceId != ""', limit=1)
+        streams = correlated["data"]["result"]
+        if not streams:
+            raise RuntimeError("No correlated pipeline logs; run an upload or recognition first")
+        trace_id = json.loads(streams[0]["values"][0][1])["traceId"]
+        trace = get(base, "/api/datasources/proxy/uid/tempo/api/traces/" + trace_id)
+        if not trace.get("batches") and not trace.get("resourceSpans"):
+            raise RuntimeError("The log's trace is missing from Tempo")
+    print(f"OK: backend scrape, fresh queue, {checked} dashboard queries, alerts, JSON logs" + (" and correlated trace" if require_trace else ""))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--grafana", default="http://localhost:3001")
     parser.add_argument("--wait", type=float, default=90, help="Maximum startup wait in seconds")
+    parser.add_argument("--require-trace", action="store_true", help="Require a pipeline log linked to an exported Tempo trace")
     args = parser.parse_args()
     deadline = time.monotonic() + args.wait
     while True:
         try:
-            check(args.grafana)
+            check(args.grafana, args.require_trace)
             return 0
         except (OSError, ValueError, KeyError, RuntimeError) as error:
             if time.monotonic() >= deadline:

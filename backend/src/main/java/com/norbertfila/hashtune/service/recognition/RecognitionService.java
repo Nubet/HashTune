@@ -17,6 +17,7 @@ import com.norbertfila.hashtune.service.audio.AudioInput;
 import com.norbertfila.hashtune.service.fingerprint.AudioRecognitionEngine;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
 import com.norbertfila.hashtune.service.validation.AudioUploadValidator;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
@@ -38,6 +39,7 @@ public class RecognitionService {
     private final AudioRecognitionEngine engine;
     private final StorageProperties storageProperties;
     private final AudioUploadValidator audioUploadValidator;
+    private final PipelineTelemetry telemetry;
 
     @Transactional
     public Recognition recognize(ExternalIdentity owner, AudioInput file, RecognitionSource source) {
@@ -50,7 +52,19 @@ public class RecognitionService {
     }
 
     private Recognition process(ExternalIdentity owner, AudioInput file, RecognitionSource source, boolean persist) {
+        String mode = (persist ? "final_" : "probe_") + source.name().toLowerCase(java.util.Locale.ROOT);
+        return telemetry.request(
+                "recognition",
+                mode,
+                file == null ? 0 : file.size(),
+                () -> processLimited(owner, file, source, persist),
+                result -> result.status() == RecognitionStatus.MATCHED ? "matched" : "no_match");
+    }
+
+    private Recognition processLimited(
+            ExternalIdentity owner, AudioInput file, RecognitionSource source, boolean persist) {
         if (!concurrencyLimiter.tryAcquire(owner)) {
+            telemetry.count("hashtune.recognition.limited", "concurrency", "rejected");
             throw new TooManyRequestsException(java.time.Duration.ofSeconds(1));
         }
         try {
@@ -62,12 +76,15 @@ public class RecognitionService {
 
     private Recognition processAudio(
             ExternalIdentity owner, AudioInput file, RecognitionSource source, boolean persist) {
-        audioUploadValidator.validate(file);
+        telemetry.measure("recognize", "validation", () -> {
+            audioUploadValidator.validate(file);
+            return null;
+        });
         UUID recognitionId = UUID.randomUUID();
         String key = "samples/" + recognitionId + "/" + safeName(file.originalFilename());
         String recordingKey = "microphone-recordings/" + recognitionId + "/" + safeName(file.originalFilename());
         long started = System.currentTimeMillis();
-        try {
+        try (var correlation = org.slf4j.MDC.putCloseable("recognition_id", recognitionId.toString())) {
             try (InputStream input = file.open()) {
                 storage.put(storageProperties.getTempBucket(), key, input, file.size(), file.contentType());
             }
@@ -152,6 +169,7 @@ public class RecognitionService {
         try {
             storage.delete(storageProperties.getTempBucket(), key);
         } catch (RuntimeException cleanupFailure) {
+            telemetry.count("hashtune.cleanup.failures", "recognition_sample", "error");
             log.warn("Could not clean up recognition sample {}", key, cleanupFailure);
         }
     }
@@ -160,6 +178,7 @@ public class RecognitionService {
         try {
             storage.delete(storageProperties.getAudioBucket(), key);
         } catch (RuntimeException cleanupFailure) {
+            telemetry.count("hashtune.cleanup.failures", "recording", "error");
             log.warn("Could not clean up microphone recording {}", key, cleanupFailure);
         }
     }

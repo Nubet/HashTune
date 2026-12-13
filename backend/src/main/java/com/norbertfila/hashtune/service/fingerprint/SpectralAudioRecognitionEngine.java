@@ -76,22 +76,41 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
                 telemetry.measure("recognize", "lookup", () -> fingerprints.findMatches(distinctHashes));
         long lookupMs = elapsedMs(lookupStartedNanos);
         long matchStartedNanos = System.nanoTime();
-        FingerprintMatcher.MatchResult match =
-                telemetry.measure("recognize", "matching", () -> matcher.match(sampleFingerprints, storedMatches));
+        FingerprintMatcher.Decision decision =
+                telemetry.measure("recognize", "matching", () -> matcher.diagnose(sampleFingerprints, storedMatches));
+        FingerprintMatcher.MatchResult match = decision.match();
+        telemetry.count("hashtune.recognition.decisions", "recognize", decision.reason());
+        telemetry.amount("hashtune.recognition.lookup.rows", "recognize", storedMatches.size());
+        telemetry.amount("hashtune.recognition.distinct.hashes", "recognize", distinctHashes.size());
+        telemetry.amount("hashtune.recognition.candidates", "recognize", decision.candidateCount());
+        telemetry.amount(
+                "hashtune.recognition.confidence",
+                "recognize",
+                decision.bestCandidate().confidence());
+        log.atInfo()
+                .addKeyValue("event", "recognition.decision")
+                .addKeyValue("reason", decision.reason())
+                .addKeyValue("candidate_count", decision.candidateCount())
+                .addKeyValue("confidence", decision.bestCandidate().confidence())
+                .addKeyValue("offset_cluster_size", decision.bestCandidate().offsetClusterSize())
+                .addKeyValue("significance", decision.bestCandidate().significance())
+                .addKeyValue("matched", match.trackId() != null)
+                .log("Recognition decision");
         long matchMs = elapsedMs(matchStartedNanos);
         long sampleDurationMs = Math.round(decodedAudio.durationSeconds() * MILLISECONDS_PER_SECOND);
-        log.info(
-                "recognition_benchmark sampleDurationMs={} fingerprintCount={} distinctHashCount={} dbRowsFetched={} decodeMs={} fingerprintMs={} lookupMs={} matchMs={} engineTotalMs={} matched={}",
-                sampleDurationMs,
-                sampleFingerprints.size(),
-                distinctHashes.size(),
-                storedMatches.size(),
-                decodeMs,
-                fingerprintMs,
-                lookupMs,
-                matchMs,
-                elapsedMs(startedNanos),
-                match.trackId() != null);
+        log.atInfo()
+                .addKeyValue("event", "recognition.benchmark")
+                .addKeyValue("sample_duration_ms", sampleDurationMs)
+                .addKeyValue("fingerprint_count", sampleFingerprints.size())
+                .addKeyValue("distinct_hash_count", distinctHashes.size())
+                .addKeyValue("db_rows_fetched", storedMatches.size())
+                .addKeyValue("decode_ms", decodeMs)
+                .addKeyValue("fingerprint_ms", fingerprintMs)
+                .addKeyValue("lookup_ms", lookupMs)
+                .addKeyValue("match_ms", matchMs)
+                .addKeyValue("engine_total_ms", elapsedMs(startedNanos))
+                .addKeyValue("matched", match.trackId() != null)
+                .log("Recognition benchmark");
         if (match.trackId() == null) {
             return RecognitionResult.noMatch(sampleDurationMs);
         }

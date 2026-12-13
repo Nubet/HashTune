@@ -52,8 +52,10 @@ class RecognitionServiceTest {
                 storage,
                 engine,
                 storageProperties,
-                new AudioUploadValidator(audioSafetyProperties));
+                new AudioUploadValidator(audioSafetyProperties),
+                com.norbertfila.hashtune.telemetry.PipelineTelemetry.NOOP);
         when(concurrencyLimiter.tryAcquire(owner)).thenReturn(true);
+        when(recognitions.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test

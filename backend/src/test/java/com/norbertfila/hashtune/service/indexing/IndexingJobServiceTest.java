@@ -56,7 +56,9 @@ class IndexingJobServiceTest {
                 indexingProperties,
                 Runnable::run,
                 new IndexingJobCompletion(jobs, tracks),
-                telemetry);
+                telemetry,
+                new com.norbertfila.hashtune.telemetry.ExecutionTrace(
+                        io.opentelemetry.api.OpenTelemetry.noop(), io.micrometer.observation.ObservationRegistry.NOOP));
         when(jobs.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 

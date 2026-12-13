@@ -30,7 +30,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void mapsStorageFailureToRetryableError() {
-        var response = handler.handleStorage(new StorageException("MinIO failed", new RuntimeException()), request);
+        var response = handler.handleStorage(new StorageException("RustFS failed", new RuntimeException()), request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(response.getBody()).satisfies(problem -> {

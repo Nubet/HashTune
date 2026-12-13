@@ -4,7 +4,9 @@ import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -13,10 +15,25 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 final class FingerprintProjection {
     private final JdbcTemplate jdbc;
     private final RocksFingerprintIndex index;
+    private final Set<UUID> failed = ConcurrentHashMap.newKeySet();
 
     FingerprintProjection(JdbcTemplate jdbc, RocksFingerprintIndex index) {
         this.jdbc = jdbc;
         this.index = index;
+    }
+
+    void requireAvailable() {
+        if (!failed.isEmpty()) throw new IllegalStateException("Fingerprint projection requires recovery");
+    }
+
+    void verifyRevisions() {
+        jdbc.query(
+                "SELECT track_id,revision FROM fingerprint_projection",
+                (org.springframework.jdbc.core.RowCallbackHandler) row -> {
+                    UUID track = row.getObject(1, UUID.class);
+                    if (index.revision(track) != row.getLong(2))
+                        throw new IllegalStateException("Stale fingerprint index for " + track);
+                });
     }
 
     // Keep the exact replacement in SQL until RocksDB confirms it. Source audio may already be gone.
@@ -35,7 +52,10 @@ final class FingerprintProjection {
                 "UPDATE fingerprint_projection SET revision=revision+1, pending=? WHERE track_id=?",
                 payload.array(),
                 track);
-        var change = load(track);
+        var change = jdbc.queryForObject(
+                "SELECT index_id,revision FROM fingerprint_projection WHERE track_id=?",
+                (row, n) -> new Change(row.getInt(1), row.getLong(2), payload.array()),
+                track);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -54,11 +74,19 @@ final class FingerprintProjection {
                 track);
     }
 
-    private void apply(UUID track, Change change) {
-        var data = ByteBuffer.wrap(change.payload);
-        var entries = new ArrayList<FingerprintOccurrence>(data.remaining() / 8);
-        while (data.hasRemaining()) entries.add(new FingerprintOccurrence(data.getInt(), data.getInt()));
-        index.apply(track, change.id, change.revision, entries);
+    private synchronized void apply(UUID track, Change change) {
+        try {
+            if (index.revision(track) < change.revision) {
+                var data = ByteBuffer.wrap(change.payload);
+                var entries = new ArrayList<FingerprintOccurrence>(data.remaining() / 8);
+                while (data.hasRemaining()) entries.add(new FingerprintOccurrence(data.getInt(), data.getInt()));
+                index.apply(track, change.id, change.revision, entries);
+            }
+            failed.remove(track);
+        } catch (RuntimeException failure) {
+            failed.add(track);
+            throw failure;
+        }
     }
 
     @Scheduled(fixedDelayString = "${app.fingerprints.retry-ms:5000}")

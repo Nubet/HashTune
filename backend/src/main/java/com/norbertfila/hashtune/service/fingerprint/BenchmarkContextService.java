@@ -64,6 +64,8 @@ public class BenchmarkContextService {
                 "SELECT COUNT(*) FROM indexing_jobs WHERE status IN ('PENDING', 'PROCESSING')", Long.class);
         BuildProperties properties = build.getIfAvailable();
         Map<String, Object> runtime = Map.of(
+                "fingerprintStorage",
+                environment.getProperty("app.fingerprints.mode", "postgres"),
                 "java",
                 System.getProperty("java.version"),
                 "os",

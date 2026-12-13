@@ -35,6 +35,7 @@ class FingerprintBackfillTest {
         }
         try (var store = new RocksDbStore(path, profile + generation, false)) {
             var index = new RocksFingerprintIndex(store);
+            com.norbertfila.hashtune.service.fingerprint.RecognitionReplay.compare(jdbc, index::findMatches);
             jdbc.query(
                     "SELECT track_id,fingerprint_count FROM fingerprint_index_metadata",
                     (org.springframework.jdbc.core.RowCallbackHandler) row -> {

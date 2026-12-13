@@ -78,6 +78,13 @@ final class RocksFingerprintIndex {
                 .toList();
     }
 
+    long revision(UUID id) {
+        return store.read(snapshot -> {
+            byte[] data = store.get(snapshot, store.tracks, key(id));
+            return data == null ? -1L : ByteBuffer.wrap(data).getLong();
+        });
+    }
+
     long count(UUID id) {
         return store.read(snapshot -> {
             byte[] data = store.get(snapshot, store.tracks, key(id));

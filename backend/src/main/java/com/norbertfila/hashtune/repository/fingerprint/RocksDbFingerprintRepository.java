@@ -19,7 +19,7 @@ public class RocksDbFingerprintRepository implements FingerprintRepository {
     @Override
     @Transactional
     public void replace(UUID trackId, List<FingerprintOccurrence> fingerprints) {
-        lockTrack(trackId);
+        beginExclusiveWrite(trackId);
         projection.enqueue(trackId, fingerprints);
         jdbc.update("DELETE FROM fingerprint_index_metadata WHERE track_id=?", trackId);
         jdbc.update("""
@@ -28,24 +28,31 @@ public class RocksDbFingerprintRepository implements FingerprintRepository {
             """, trackId, profile.id(), fingerprints.size());
     }
 
-    private void lockTrack(UUID trackId) {
+    private void beginExclusiveWrite(UUID trackId) {
+        lockTrack(trackId);
+        jdbc.update("UPDATE fingerprint_generation SET rocks_only=TRUE WHERE singleton=1 AND NOT rocks_only");
+    }
+
+    void lockTrack(UUID trackId) {
         jdbc.queryForObject("SELECT id FROM tracks WHERE id=? FOR UPDATE", UUID.class, trackId);
     }
 
     @Override
     public long countByTrackId(UUID trackId) {
+        projection.requireAvailable();
         return index.count(trackId);
     }
 
     @Override
     public List<FingerprintMatch> findMatches(Collection<Long> hashes) {
+        projection.requireAvailable();
         return index.findMatches(hashes);
     }
 
     @Override
     @Transactional
     public void deleteByTrackId(UUID trackId) {
-        lockTrack(trackId);
+        beginExclusiveWrite(trackId);
         projection.enqueue(trackId, List.of());
         jdbc.update("DELETE FROM fingerprint_index_metadata WHERE track_id=?", trackId);
     }

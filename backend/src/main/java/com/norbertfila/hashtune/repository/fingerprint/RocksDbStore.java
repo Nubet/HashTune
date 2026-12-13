@@ -34,6 +34,7 @@ final class RocksDbStore implements AutoCloseable {
 
     RocksDbStore(Path directory, String profile, boolean create) {
         try {
+            if (create) java.nio.file.Files.createDirectories(directory);
             options.setCreateIfMissing(create)
                     .setCreateMissingColumnFamilies(create)
                     .setErrorIfExists(create);
@@ -49,7 +50,7 @@ final class RocksDbStore implements AutoCloseable {
             if (create) db.put(metadata, writes, key, version);
             if (!Arrays.equals(version, db.get(metadata, key)))
                 throw new IllegalStateException("Fingerprint profile or format mismatch");
-        } catch (RocksDBException | RuntimeException e) {
+        } catch (RocksDBException | RuntimeException | java.io.IOException e) {
             close();
             throw new IllegalStateException("Cannot open fingerprint index at " + directory, e);
         }

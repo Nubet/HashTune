@@ -15,6 +15,29 @@ class RocksFingerprintIndexTest {
     Path path;
 
     @Test
+    void parallelUpdatesKeepSharedHashesAcrossLookupBatches() throws Exception {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var entries = java.util.stream.LongStream.range(0, 2049)
+                .mapToObj(hash -> new FingerprintOccurrence(hash, 46))
+                .toList();
+        var hashes = entries.stream().map(FingerprintOccurrence::hash).toList();
+        try (var store = new RocksDbStore(path, "test", true);
+                var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var index = new RocksFingerprintIndex(store);
+            var a = executor.submit(() -> index.apply(first, 1, 1, entries));
+            var b = executor.submit(() -> index.apply(second, 2, 1, entries));
+            a.get();
+            b.get();
+            assertThat(index.findMatches(hashes)).hasSize(2 * entries.size());
+            index.apply(first, 1, 2, List.of());
+            assertThat(index.findMatches(hashes))
+                    .hasSize(entries.size())
+                    .allMatch(hit -> hit.trackId().equals(second));
+        }
+    }
+
+    @Test
     void reopensAndIgnoresStaleUpdates() {
         var id = UUID.randomUUID();
         var entries = List.of(new FingerprintOccurrence(7, 23), new FingerprintOccurrence(7, 23));

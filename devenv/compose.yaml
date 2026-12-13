@@ -27,6 +27,9 @@ services:
       S3_SECRET_KEY: hashtune-secret
       RETAIN_LIBRARY_AUDIO: "false"
       AUDIO_ENGINE: spectral
+      FINGERPRINT_MODE: "${FINGERPRINT_MODE:-postgres}"
+      FINGERPRINT_INITIALIZE: "${FINGERPRINT_INITIALIZE:-false}"
+      FINGERPRINT_PATH: /var/lib/hashtune/fingerprints
       FFMPEG_BINARY: ffmpeg
       INDEXING_WORKER_ENABLED: "true"
       IDENTITY_PROVIDER_DEVELOPMENT_FALLBACK_ENABLED: "true"
@@ -38,6 +41,7 @@ services:
       ALLOWED_ORIGIN: http://localhost:3000,http://127.0.0.1:3000
     volumes:
       - ./data/mtg_jamendo_mini:/app/data/dev/mtg_jamendo_mini:ro
+      - hashtune-fingerprints:/var/lib/hashtune
     ports:
       - "${BACKEND_PORT:-8080}:8080"
   postgres:
@@ -71,5 +75,6 @@ services:
       - hashtune-rustfs:/data
 
 volumes:
+  hashtune-fingerprints:
   hashtune-postgres:
   hashtune-rustfs:

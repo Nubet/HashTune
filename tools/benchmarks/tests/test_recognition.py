@@ -7,7 +7,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from uuid import uuid4
 
-import benchmark_recognition as benchmark
+from .. import recognition as benchmark
 
 
 def context():

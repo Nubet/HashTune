@@ -8,7 +8,7 @@ public final class IndexingTelemetry {
     private IndexingTelemetry() {}
 
     public static void event(String event, IndexingJob job, Exception failure) {
-        var builder = failure == null ? log.atInfo() : log.atWarn();
+        var builder = failure == null ? log.atInfo() : event.equals("indexing.failed") ? log.atError() : log.atWarn();
         builder.addKeyValue("event", event)
                 .addKeyValue("job_id", job.id())
                 .addKeyValue("track_id", job.trackId())

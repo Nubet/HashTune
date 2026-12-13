@@ -119,7 +119,7 @@ final class FfmpegAudioDecoder {
                     log.atWarn()
                             .addKeyValue("event", "audio.ffmpeg_failed")
                             .addKeyValue("exit_code", process.exitValue())
-                            .addKeyValue("stderr", diagnostics.get())
+                            .addKeyValue("has_diagnostics", !diagnostics.get().isBlank())
                             .log("FFmpeg decode failed");
                 return output.get();
             } catch (InterruptedException exception) {

@@ -195,7 +195,7 @@ public class RecognitionService {
             storage.delete(storageProperties.getTempBucket(), key);
         } catch (RuntimeException cleanupFailure) {
             telemetry.count("hashtune.cleanup.failures", "recognition_sample", "error");
-            log.warn("Could not clean up recognition sample {}", key, cleanupFailure);
+            log.warn("Could not clean up recognition sample", cleanupFailure);
         }
     }
 
@@ -204,7 +204,7 @@ public class RecognitionService {
             storage.delete(storageProperties.getAudioBucket(), key);
         } catch (RuntimeException cleanupFailure) {
             telemetry.count("hashtune.cleanup.failures", "recording", "error");
-            log.warn("Could not clean up microphone recording {}", key, cleanupFailure);
+            log.warn("Could not clean up microphone recording", cleanupFailure);
         }
     }
 

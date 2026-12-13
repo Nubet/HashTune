@@ -287,7 +287,7 @@ public class TrackService {
                 storage.delete(storageProperties.getAudioBucket(), objectKey);
             } catch (RuntimeException cleanupFailure) {
                 telemetry.count("hashtune.cleanup.failures", "upload", "error");
-                log.warn("Could not clean up uploaded object {}", objectKey, cleanupFailure);
+                log.warn("Could not clean up uploaded object", cleanupFailure);
             }
         }
     }

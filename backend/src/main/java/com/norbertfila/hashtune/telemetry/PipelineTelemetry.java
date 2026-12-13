@@ -90,15 +90,16 @@ public class PipelineTelemetry {
                     .register(meters)
                     .record(elapsed, TimeUnit.NANOSECONDS);
             observation.lowCardinalityKeyValue("outcome", outcome).stop();
-            if (this != NOOP)
-                log.atInfo()
-                        .addKeyValue("event", "pipeline.stage")
-                        .addKeyValue("operation", operation)
-                        .addKeyValue("stage", stage)
-                        .addKeyValue("outcome", outcome)
-                        .addKeyValue("error_code", error)
-                        .addKeyValue("duration_ms", elapsed / 1_000_000.0)
-                        .log("Pipeline stage finished");
+            var stageLog = outcome.equals("error")
+                    ? log.atWarn()
+                    : "benchmark".equals(traffic(operation)) ? log.atInfo() : log.atDebug();
+            stageLog.addKeyValue("event", "pipeline.stage")
+                    .addKeyValue("operation", operation)
+                    .addKeyValue("stage", stage)
+                    .addKeyValue("outcome", outcome)
+                    .addKeyValue("error_code", error)
+                    .addKeyValue("duration_ms", elapsed / 1_000_000.0)
+                    .log("Pipeline stage finished");
         }
     }
 

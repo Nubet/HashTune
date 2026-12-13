@@ -16,6 +16,7 @@ final class RecognitionTelemetry {
             SpectralFingerprinting.Analysis analysis,
             long duration,
             String profile) {
+        if (telemetry == PipelineTelemetry.NOOP) return;
         int rows = matches.size();
         boolean benchmark = "benchmark".equals(org.slf4j.MDC.get("traffic"));
         if (benchmark || log.isDebugEnabled()) {

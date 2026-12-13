@@ -88,19 +88,20 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
         long sampleDurationMs = Math.round(decodedAudio.durationSeconds() * MILLISECONDS_PER_SECOND);
         RecognitionTelemetry.recordDecision(
                 telemetry, decision, storedMatches, distinctHashes.size(), analysis, sampleDurationMs, profileId);
-        log.atInfo()
-                .addKeyValue("event", "recognition.benchmark")
-                .addKeyValue("sample_duration_ms", sampleDurationMs)
-                .addKeyValue("fingerprint_count", sampleFingerprints.size())
-                .addKeyValue("distinct_hash_count", distinctHashes.size())
-                .addKeyValue("db_rows_fetched", storedMatches.size())
-                .addKeyValue("decode_ms", decodeMs)
-                .addKeyValue("fingerprint_ms", fingerprintMs)
-                .addKeyValue("lookup_ms", lookupMs)
-                .addKeyValue("match_ms", matchMs)
-                .addKeyValue("engine_total_ms", elapsedMs(startedNanos))
-                .addKeyValue("matched", match.trackId() != null)
-                .log("Recognition benchmark");
+        if ("benchmark".equals(org.slf4j.MDC.get("traffic")))
+            log.atInfo()
+                    .addKeyValue("event", "recognition.benchmark")
+                    .addKeyValue("sample_duration_ms", sampleDurationMs)
+                    .addKeyValue("fingerprint_count", sampleFingerprints.size())
+                    .addKeyValue("distinct_hash_count", distinctHashes.size())
+                    .addKeyValue("db_rows_fetched", storedMatches.size())
+                    .addKeyValue("decode_ms", decodeMs)
+                    .addKeyValue("fingerprint_ms", fingerprintMs)
+                    .addKeyValue("lookup_ms", lookupMs)
+                    .addKeyValue("match_ms", matchMs)
+                    .addKeyValue("engine_total_ms", elapsedMs(startedNanos))
+                    .addKeyValue("matched", match.trackId() != null)
+                    .log("Recognition benchmark");
         if (match.trackId() == null) {
             return RecognitionResult.noMatch(sampleDurationMs);
         }

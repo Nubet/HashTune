@@ -174,7 +174,7 @@ public class PipelineTelemetry {
                 requestResult(domain, operation, resultOutcome, start);
             }
             return result;
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             lifecycle.finish(
                     failure instanceof ApplicationException || failure instanceof AudioInputRejectedException
                             ? "rejected"

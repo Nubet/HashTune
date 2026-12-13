@@ -83,6 +83,15 @@ final class RocksDbStore implements AutoCloseable {
         db.write(writes, batch);
     }
 
+    void finishBuild() {
+        try (var flush = new org.rocksdb.FlushOptions().setWaitForFlush(true)) {
+            db.flush(flush, handles);
+            for (var handle : handles) db.compactRange(handle);
+        } catch (RocksDBException e) {
+            throw new IllegalStateException("Cannot finalize fingerprint index", e);
+        }
+    }
+
     @Override
     public void close() {
         handles.forEach(ColumnFamilyHandle::close);

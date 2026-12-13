@@ -13,8 +13,10 @@ import math
 import os
 import platform
 import random
+import re
 import sys
 import time
+import unicodedata
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -36,6 +38,41 @@ def finite_number(value, name, minimum=0):
     return value
 
 
+SCORING = "artist-title-v1"
+# Only strip explicit release labels. Keep live, remix, cover and feature credits.
+RELEASE = r"(?:(?:\d{4} )?remaster(?:ed)?(?: \d{4})?|single version|album version)"
+SUFFIX = re.compile(rf"(?:\({RELEASE}\)|\[{RELEASE}\]| [-\u2013\u2014] {RELEASE})$")
+
+
+def normalize(value):
+    text = unicodedata.normalize("NFC", value or "").casefold().replace("\u2019", "'")
+    return " ".join(text.split())
+
+
+def song_title(value):
+    title = normalize(value)
+    while match := SUFFIX.search(title):
+        title = title[:match.start()].rstrip()
+    return title
+
+
+def classify(sample, track):
+    expected = sample["expected_track_id"]
+    if track is None:
+        return "no_match" if expected else "correct_rejection"
+    actual = str(UUID(track["id"]))
+    if not expected:
+        return "false_positive"
+    if actual == expected:
+        return "correct_match"
+    artist = normalize(sample.get("artist"))
+    title = song_title(sample.get("title"))
+    if (artist and title and artist == normalize(track.get("artist"))
+            and title == song_title(track.get("title"))):
+        return "alternate_edition"
+    return "wrong_match"
+
+
 def load_dataset(root):
     root = root.resolve()
     samples = []
@@ -45,12 +82,35 @@ def load_dataset(root):
             raise ValueError("Manifest must be inside the dataset")
         digest.update(manifest.relative_to(root).as_posix().encode())
         digest.update(manifest.read_bytes())
+        tracks = {}
+        catalog = manifest.with_name("tracks.jsonl")
+        if catalog.exists():
+            if not catalog.resolve().is_relative_to(root):
+                raise ValueError("Track manifest must be inside the dataset")
+            digest.update(catalog.read_bytes())
+            for record in catalog.read_text(encoding="utf-8-sig").splitlines():
+                if record.strip():
+                    track = json.loads(record)
+                    if track["track_id"] in tracks:
+                        raise ValueError(f"Duplicate track ID in {catalog}")
+                    tracks[track["track_id"]] = track
         for line in manifest.read_text(encoding="utf-8-sig").splitlines():
             if not line.strip():
                 continue
             sample = json.loads(line)
             if not isinstance(sample, dict):
                 raise TypeError(f"Manifest rows must be objects: {manifest}")
+            if "file" in sample and "sample_audio" not in sample:
+                track = tracks[sample["track_id"]]
+                negative = sample["expected"]["match"] is False
+                sample.update(
+                    sample_audio=sample["file"],
+                    expected_track_id=None if negative else track.get("hashtune_track_id"),
+                    expected_no_match=negative,
+                    artist=track.get("artist"),
+                    title=track.get("title"),
+                    source_start_ms=sample.get("offset_ms"),
+                )
             name = sample.get("sample_audio")
             if not isinstance(name, str) or not name:
                 raise ValueError(f"Missing sample_audio in {manifest}")
@@ -160,17 +220,10 @@ def recognize(base, token, sample, timeout):
         status = payload["status"]
         if status not in ("MATCHED", "NO_MATCH"):
             raise ValueError(f"Unexpected recognition status: {status}")
-        actual = str(UUID(payload["track"]["id"])) if status == "MATCHED" else None
-        if sample["expected_track_id"]:
-            outcome = (
-                "correct_match"
-                if actual == sample["expected_track_id"]
-                else "no_match"
-                if actual is None
-                else "wrong_match"
-            )
-        else:
-            outcome = "correct_rejection" if actual is None else "false_positive"
+        track = payload["track"] if status == "MATCHED" else None
+        if status == "MATCHED" and not isinstance(track, dict):
+            raise ValueError("Missing matched track")
+        outcome = classify(sample, track)
         row.update(outcome=outcome, response=payload)
         if (
             outcome == "correct_match"
@@ -207,16 +260,20 @@ def summarize(rows):
     counts = Counter(row["outcome"] for row in rows)
     positive = sum(bool(row["expected_track_id"]) for row in rows)
     negative = len(rows) - positive
+    songs = counts["correct_match"] + counts["alternate_edition"]
     latencies = [row["latency_ms"] for row in rows if row["outcome"] != "error"]
     offsets = [row["offset_error_ms"] for row in rows if "offset_error_ms" in row]
     return {
         "samples": len(rows),
-        "accuracy": (counts["correct_match"] + counts["correct_rejection"]) / len(rows) if rows else None,
+        "scoring": SCORING,
+        "song_accuracy": songs / positive if positive else None,
+        "exact_track_accuracy": counts["correct_match"] / positive if positive else None,
+        "accuracy": (songs + counts["correct_rejection"]) / len(rows) if rows else None,
         "false_negative_rate": counts["no_match"] / positive if positive else None,
         "wrong_match_rate": counts["wrong_match"] / positive if positive else None,
         "outcomes": dict(counts),
         "errors": counts["error"],
-        "positive_accuracy": counts["correct_match"] / positive if positive else None,
+        "positive_accuracy": songs / positive if positive else None,
         "negative_false_positive_rate": counts["false_positive"] / negative
         if negative
         else None,
@@ -426,7 +483,7 @@ def run(args):
         for row in rows:
             snr = row.get("snr_db")
             key = f"{row.get('kind', 'unknown')} / {row['duration_ms']}ms / {row.get('noise_color', 'none')} / SNR {math.floor(snr / 5) * 5 if snr is not None else 'n/a'}"
-            groups[key].append(row)
+            groups[row.get("preset") or key].append(row)
         summary = dict(
             summarize(rows),
             type="summary",
@@ -474,6 +531,8 @@ def read_report(path):
 def compare(baseline, candidate):
     before, a = read_report(baseline)
     after, b = read_report(candidate)
+    if a.get("scoring") != b.get("scoring"):
+        raise ValueError("Incomparable benchmarks: different scoring rules")
     for key in ("dataset_id", "workload", "environment", "client"):
         if before[key] != after[key]:
             raise ValueError(f"Incomparable benchmarks: different {key}")
@@ -492,7 +551,7 @@ def compare(baseline, candidate):
         "latency_ratio": ratios,
         "quality": {
             metric: {"baseline": a.get(metric), "candidate": b.get(metric)}
-            for metric in ("accuracy", "false_negative_rate", "wrong_match_rate")
+            for metric in ("song_accuracy", "exact_track_accuracy", "accuracy", "false_negative_rate", "wrong_match_rate")
         },
         "resources": {"baseline": a.get("resources"), "candidate": b.get("resources")},
         "positive_accuracy": {

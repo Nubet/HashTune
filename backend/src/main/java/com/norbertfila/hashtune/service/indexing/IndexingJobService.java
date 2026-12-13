@@ -16,6 +16,7 @@ import com.norbertfila.hashtune.repository.track.TrackRepository;
 import com.norbertfila.hashtune.service.fingerprint.AudioRecognitionEngine;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
 import com.norbertfila.hashtune.telemetry.ExecutionTrace;
+import com.norbertfila.hashtune.telemetry.IndexingTelemetry;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.time.Duration;
 import java.time.Instant;
@@ -86,7 +87,7 @@ public class IndexingJobService {
                     "started",
                     Math.max(
                             0, Duration.between(job.queuedAt(), job.startedAt()).toNanos()));
-        logEvent("indexing.started", job, null);
+        IndexingTelemetry.event("indexing.started", job, null);
         Track track = null;
         try {
             track = getTrack(job.trackId());
@@ -105,7 +106,7 @@ public class IndexingJobService {
             outcome = "completed";
             telemetry.count("hashtune.indexing.attempts", "index", outcome);
             recordExecution(job, outcome);
-            logEvent("indexing.completed", job, null);
+            IndexingTelemetry.event("indexing.completed", job, null);
             if (!storageProperties.isRetainLibraryAudio() && track.audioObjectKey() != null) {
                 try {
                     storage.delete(storageProperties.getAudioBucket(), track.audioObjectKey());
@@ -127,13 +128,13 @@ public class IndexingJobService {
         boolean retry = isRetryable(exception) && job.attempts() < Math.max(1, indexingProperties.getMaxAttempts());
         Instant now = Instant.now();
         IndexingJob failed = job.fail(
-                PipelineTelemetry.errorCode(exception),
+                com.norbertfila.hashtune.telemetry.TelemetryErrorClassifier.errorCode(exception),
                 errorMessage(exception),
                 now,
                 retry ? now.plus(retryDelay(job.attempts())) : null);
         completion.save(
                 failed, track == null ? null : track.withStatus(retry ? TrackStatus.UPLOADED : TrackStatus.FAILED));
-        logEvent(retry ? "indexing.retry_scheduled" : "indexing.failed", failed, exception);
+        IndexingTelemetry.event(retry ? "indexing.retry_scheduled" : "indexing.failed", failed, exception);
         String outcome = retry ? "retry" : "failed";
         telemetry.count("hashtune.indexing.attempts", "index", outcome);
         if (!retry) recordExecution(job, outcome);
@@ -147,18 +148,6 @@ public class IndexingJobService {
                     "hashtune.indexing.execution.duration",
                     outcome,
                     Duration.between(job.executionCreatedAt(), Instant.now()).toNanos());
-    }
-
-    private void logEvent(String event, IndexingJob job, Exception failure) {
-        var builder = failure == null ? log.atInfo() : log.atWarn();
-        builder.addKeyValue("event", event)
-                .addKeyValue("job_id", job.id())
-                .addKeyValue("track_id", job.trackId())
-                .addKeyValue("execution_id", job.executionId())
-                .addKeyValue("attempt", job.attempts())
-                .addKeyValue("next_attempt_at", job.nextAttemptAt());
-        if (failure != null) builder.setCause(failure);
-        builder.log("Indexing lifecycle");
     }
 
     private Duration retryDelay(int attempts) {

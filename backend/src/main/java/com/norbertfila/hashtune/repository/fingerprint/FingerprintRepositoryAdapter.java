@@ -2,6 +2,7 @@ package com.norbertfila.hashtune.repository.fingerprint;
 
 import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
 import com.norbertfila.hashtune.service.fingerprint.FingerprintProfile;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -26,13 +27,13 @@ public class FingerprintRepositoryAdapter implements FingerprintRepository {
     @Override
     @Transactional
     public void replace(UUID trackId, List<FingerprintOccurrence> fingerprints) {
-        telemetry.measure("index", "fingerprint_delete", () -> {
+        telemetry.measure("index", PipelineStage.FINGERPRINT_DELETE, () -> {
             repository.deleteByTrackId(trackId);
             return null;
         });
         telemetry.measure(
                 "index",
-                "fingerprint_insert",
+                PipelineStage.FINGERPRINT_INSERT,
                 () -> jdbcTemplate.batchUpdate(
                         "INSERT INTO audio_fingerprints (hash, track_id, anchor_offset_ms) VALUES (?, ?, ?)",
                         fingerprints,

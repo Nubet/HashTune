@@ -6,6 +6,7 @@ import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
 import com.norbertfila.hashtune.repository.fingerprint.FingerprintRepository;
 import com.norbertfila.hashtune.repository.fingerprint.FingerprintRepository.FingerprintMatch;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.InputStream;
 import java.util.List;
@@ -46,10 +47,10 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
 
     @Override
     public IndexingResult index(UUID trackId, InputAudio audio) {
-        DecodedAudio decodedAudio = telemetry.measure("index", "decode", () -> decode(audio, "index"));
+        DecodedAudio decodedAudio = telemetry.measure("index", PipelineStage.DECODE, () -> decode(audio, "index"));
         List<FingerprintOccurrence> fingerprintOccurrences = fingerprinting.fingerprint(
                 new AudioSamples(decodedAudio.samples(), decodedAudio.sampleRate()), "index", telemetry);
-        telemetry.measure("index", "fingerprint_write", () -> {
+        telemetry.measure("index", PipelineStage.FINGERPRINT_WRITE, () -> {
             fingerprints.replace(trackId, fingerprintOccurrences);
             return null;
         });
@@ -61,7 +62,8 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
     public RecognitionResult recognize(InputAudio audio) {
         long startedNanos = System.nanoTime();
         long decodeStartedNanos = System.nanoTime();
-        DecodedAudio decodedAudio = telemetry.measure("recognize", "decode", () -> decode(audio, "recognize"));
+        DecodedAudio decodedAudio =
+                telemetry.measure("recognize", PipelineStage.DECODE, () -> decode(audio, "recognize"));
         long decodeMs = elapsedMs(decodeStartedNanos);
         long fingerprintStartedNanos = System.nanoTime();
         List<FingerprintOccurrence> sampleFingerprints = fingerprinting.fingerprint(
@@ -73,29 +75,13 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
                 .toList();
         long lookupStartedNanos = System.nanoTime();
         List<FingerprintMatch> storedMatches =
-                telemetry.measure("recognize", "lookup", () -> fingerprints.findMatches(distinctHashes));
+                telemetry.measure("recognize", PipelineStage.LOOKUP, () -> fingerprints.findMatches(distinctHashes));
         long lookupMs = elapsedMs(lookupStartedNanos);
         long matchStartedNanos = System.nanoTime();
-        FingerprintMatcher.Decision decision =
-                telemetry.measure("recognize", "matching", () -> matcher.diagnose(sampleFingerprints, storedMatches));
+        FingerprintMatcher.Decision decision = telemetry.measure(
+                "recognize", PipelineStage.MATCHING, () -> matcher.diagnose(sampleFingerprints, storedMatches));
         FingerprintMatcher.MatchResult match = decision.match();
-        telemetry.count("hashtune.recognition.decisions", "recognize", decision.reason());
-        telemetry.amount("hashtune.recognition.lookup.rows", "recognize", storedMatches.size());
-        telemetry.amount("hashtune.recognition.distinct.hashes", "recognize", distinctHashes.size());
-        telemetry.amount("hashtune.recognition.candidates", "recognize", decision.candidateCount());
-        telemetry.amount(
-                "hashtune.recognition.confidence",
-                "recognize",
-                decision.bestCandidate().confidence());
-        log.atInfo()
-                .addKeyValue("event", "recognition.decision")
-                .addKeyValue("reason", decision.reason())
-                .addKeyValue("candidate_count", decision.candidateCount())
-                .addKeyValue("confidence", decision.bestCandidate().confidence())
-                .addKeyValue("offset_cluster_size", decision.bestCandidate().offsetClusterSize())
-                .addKeyValue("significance", decision.bestCandidate().significance())
-                .addKeyValue("matched", match.trackId() != null)
-                .log("Recognition decision");
+        RecognitionTelemetry.recordDecision(telemetry, decision, storedMatches.size(), distinctHashes.size());
         long matchMs = elapsedMs(matchStartedNanos);
         long sampleDurationMs = Math.round(decodedAudio.durationSeconds() * MILLISECONDS_PER_SECOND);
         log.atInfo()

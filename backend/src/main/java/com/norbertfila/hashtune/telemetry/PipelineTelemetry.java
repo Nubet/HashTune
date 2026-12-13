@@ -2,7 +2,6 @@ package com.norbertfila.hashtune.telemetry;
 
 import com.norbertfila.hashtune.exceptions.application.ApplicationException;
 import com.norbertfila.hashtune.exceptions.audio.AudioInputRejectedException;
-import com.norbertfila.hashtune.exceptions.storage.StorageException;
 import io.micrometer.core.instrument.LongTaskTimer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -15,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -53,6 +51,10 @@ public class PipelineTelemetry {
         T run() throws E;
     }
 
+    public <T, E extends Exception> T measure(String operation, PipelineStage stage, Work<T, E> work) throws E {
+        return measure(operation, stage.name().toLowerCase(java.util.Locale.ROOT), work);
+    }
+
     public <T, E extends Exception> T measure(String operation, String stage, Work<T, E> work) throws E {
         if (this == NOOP) return work.run();
         long start = System.nanoTime();
@@ -67,7 +69,7 @@ public class PipelineTelemetry {
             return work.run();
         } catch (Exception failure) {
             outcome = "error";
-            error = errorCode(failure);
+            error = TelemetryErrorClassifier.errorCode(failure);
             observation.error(failure);
             throw failure;
         } finally {
@@ -183,16 +185,6 @@ public class PipelineTelemetry {
                         "traffic",
                         traffic(operation))
                 .record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
-    }
-
-    public static String errorCode(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof AudioInputRejectedException rejected) return rejected.code();
-            if (cause instanceof ApplicationException application) return application.code();
-            if (cause instanceof StorageException) return "STORAGE_UNAVAILABLE";
-            if (cause instanceof DataAccessException) return "DATABASE_ERROR";
-        }
-        return "INTERNAL_ERROR";
     }
 
     private static String traffic(String operation) {

@@ -3,6 +3,7 @@ package com.norbertfila.hashtune.service.fingerprint;
 import com.norbertfila.hashtune.configuration.AudioSafetyProperties;
 import com.norbertfila.hashtune.exceptions.ErrorCode;
 import com.norbertfila.hashtune.exceptions.audio.AudioInputRejectedException;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.IOException;
 import java.io.InputStream;
@@ -38,15 +39,15 @@ final class FfmpegAudioDecoder {
             Path file = inputFile;
             telemetry.measure(
                     operation,
-                    "audio_spool",
+                    PipelineStage.AUDIO_SPOOL,
                     () -> Files.copy(audio, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING));
-            AudioProbe.Result inspected = telemetry.measure(operation, "probe", () -> probe.inspect(file));
-            telemetry.measure(operation, "audio_validation", () -> {
+            AudioProbe.Result inspected = telemetry.measure(operation, PipelineStage.PROBE, () -> probe.inspect(file));
+            telemetry.measure(operation, PipelineStage.AUDIO_VALIDATION, () -> {
                 validate(inspected);
                 return null;
             });
 
-            byte[] pcmBytes = telemetry.measure(operation, "ffmpeg", () -> {
+            byte[] pcmBytes = telemetry.measure(operation, PipelineStage.FFMPEG, () -> {
                 Process process = new ProcessBuilder(command(file)).start();
                 byte[] output = readProcessOutput(process);
                 int exitCode = process.exitValue();
@@ -57,7 +58,9 @@ final class FfmpegAudioDecoder {
             });
             telemetry.amount("hashtune.audio.pcm.bytes", operation, pcmBytes.length);
             return telemetry.measure(
-                    operation, "pcm", () -> Pcm16AudioDecoder.decode(pcmBytes, CanonicalAudioFormat.SAMPLE_RATE));
+                    operation,
+                    PipelineStage.PCM,
+                    () -> Pcm16AudioDecoder.decode(pcmBytes, CanonicalAudioFormat.SAMPLE_RATE));
         } catch (IOException exception) {
             throw new IllegalStateException("Could not decode audio with FFmpeg", exception);
         } finally {

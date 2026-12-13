@@ -1,6 +1,7 @@
 package com.norbertfila.hashtune.service.fingerprint;
 
 import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.util.List;
 
@@ -30,12 +31,13 @@ public final class SpectralFingerprinting {
     public List<FingerprintOccurrence> fingerprint(AudioSamples audio, String operation, PipelineTelemetry telemetry) {
         long started = System.nanoTime();
         AudioSamples preprocessedAudio =
-                telemetry.measure(operation, "preprocessing", () -> preprocessor.preprocess(audio));
+                telemetry.measure(operation, PipelineStage.PREPROCESSING, () -> preprocessor.preprocess(audio));
         SpectrumFrames spectrum =
-                telemetry.measure(operation, "fft", () -> spectrumAnalyzer.analyze(preprocessedAudio));
-        List<SpectralPeak> peaks = telemetry.measure(operation, "peaks", () -> peakExtractor.extract(spectrum));
+                telemetry.measure(operation, PipelineStage.FFT, () -> spectrumAnalyzer.analyze(preprocessedAudio));
+        List<SpectralPeak> peaks =
+                telemetry.measure(operation, PipelineStage.PEAKS, () -> peakExtractor.extract(spectrum));
         List<FingerprintOccurrence> result =
-                telemetry.measure(operation, "encoding", () -> fingerprintEncoder.encode(peaks));
+                telemetry.measure(operation, PipelineStage.ENCODING, () -> fingerprintEncoder.encode(peaks));
         double seconds = audio.values().length / (double) audio.sampleRate();
         telemetry.amount("hashtune.audio.duration.seconds", operation, seconds);
         telemetry.amount(

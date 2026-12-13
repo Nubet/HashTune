@@ -9,6 +9,7 @@ import com.norbertfila.hashtune.configuration.AudioSafetyProperties;
 import com.norbertfila.hashtune.exceptions.ErrorCode;
 import com.norbertfila.hashtune.exceptions.audio.AudioInputRejectedException;
 import com.norbertfila.hashtune.service.audio.AudioInput;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -38,7 +39,7 @@ public class AudioMetadataReader {
     private final PipelineTelemetry telemetry;
 
     public AudioMetadata read(AudioInput file) {
-        AudioMetadata metadata = telemetry.measure("ingestion", "metadata", () -> readMetadata(file));
+        AudioMetadata metadata = telemetry.measure("ingestion", PipelineStage.METADATA, () -> readMetadata(file));
         telemetry.count(
                 "hashtune.metadata.results",
                 "read",

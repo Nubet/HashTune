@@ -111,6 +111,12 @@ def request_json(url, token=None, data=None, headers=None, timeout=60):
         return json.load(response)
 
 
+def index_ready(context):
+    return context["indexedTracks"] > 0 and context["indexProfiles"] == {
+        context["profileId"]: context["indexedTracks"]
+    }
+
+
 def validate_context(context):
     if context["engine"] != "spectral" or context["revision"] in (None, "unknown", ""):
         raise ValueError(
@@ -120,9 +126,7 @@ def validate_context(context):
         raise ValueError(
             "Indexing is still running or pending; wait for a stable catalog"
         )
-    if not context["indexedTracks"] or context["indexProfiles"] != {
-        context["profileId"]: context["indexedTracks"]
-    }:
+    if not index_ready(context):
         raise ValueError(
             "Index is empty, legacy, unfinished or incompatible with current fingerprint parameters; reindex from source audio"
         )
@@ -231,10 +235,14 @@ def summarize(rows):
 
 def collect_diagnostics(rows, grafana, wait):
     deadline = time.monotonic() + wait
+    collected = 0
     pending = list(rows)
     while pending:
         missing = []
         for row in pending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return collected
             query = (
                 '{service_name="hashtune-backend"} | json | traceId = "'
                 + row["trace_id"]
@@ -246,7 +254,8 @@ def collect_diagnostics(rows, grafana, wait):
                     + "/api/datasources/proxy/uid/loki/loki/api/v1/query_range?"
                     + urlencode(
                         {"query": query, "start": row["started_at_ns"], "limit": 200}
-                    )
+                    ),
+                    timeout=remaining,
                 )
                 logs = [
                     json.loads(value[1])
@@ -289,15 +298,17 @@ def collect_diagnostics(rows, grafana, wait):
                             "engine_total_ms",
                         )
                     }
+                    collected += 1
                 else:
                     missing.append(row)
             except (OSError, ValueError, KeyError):
                 missing.append(row)
-        if not missing or time.monotonic() >= deadline:
-            return len(rows) - len(missing)
+        remaining = deadline - time.monotonic()
+        if not missing or remaining <= 0:
+            break
         pending = missing
-        time.sleep(2)
-    return len(rows)
+        time.sleep(min(2, remaining))
+    return collected
 
 
 def write_json(output, value):
@@ -389,6 +400,7 @@ def run(args):
                 )
             )
             and after["busyJobs"] == 0
+            and index_ready(after)
             and before["resources"]["processStartedAt"]
             == after["resources"]["processStartedAt"]
         )

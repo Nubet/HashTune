@@ -11,11 +11,13 @@ import org.junit.jupiter.api.Test;
 abstract class FingerprintRepositoryContract {
     abstract FingerprintRepository repository();
 
+    final UUID first = UUID.randomUUID();
+    final UUID second = UUID.randomUUID();
+
     @Test
     void preservesDuplicatesAndOtherTracksAcrossReplacementAndDeletion() {
         var index = repository();
-        var first = UUID.randomUUID();
-        var second = UUID.randomUUID();
+
         var shared = new FingerprintOccurrence(7, 23);
         index.replace(first, List.of(shared, shared, new FingerprintOccurrence(8, 123)));
         index.replace(second, List.of(shared));

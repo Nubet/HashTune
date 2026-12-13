@@ -18,6 +18,10 @@ final class RecognitionTelemetry {
             String profile) {
         if (telemetry == PipelineTelemetry.NOOP) return;
         int rows = matches.size();
+        String length =
+                duration < 3000 ? "under_3s" : duration < 6000 ? "3_6s" : duration < 10000 ? "6_10s" : "10s_plus";
+        telemetry.count(
+                "hashtune.recognition.samples", length, decision.match().trackId() == null ? "no_match" : "matched");
         boolean benchmark = "benchmark".equals(org.slf4j.MDC.get("traffic"));
         if (benchmark || log.isDebugEnabled()) {
             var event = benchmark ? log.atInfo() : log.atDebug();

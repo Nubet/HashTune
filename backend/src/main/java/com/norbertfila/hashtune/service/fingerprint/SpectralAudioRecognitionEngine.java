@@ -6,6 +6,7 @@ import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
 import com.norbertfila.hashtune.repository.fingerprint.FingerprintRepository;
 import com.norbertfila.hashtune.repository.fingerprint.FingerprintRepository.FingerprintMatch;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.InputStream;
 import java.util.List;
 import java.util.UUID;
@@ -24,12 +25,15 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
     private final SpectralFingerprinting fingerprinting;
     private final FingerprintRepository fingerprints;
     private final FingerprintMatcher matcher;
+    private final PipelineTelemetry telemetry;
 
     public SpectralAudioRecognitionEngine(
             ObjectStoragePort storage,
             AudioProperties audioProperties,
             AudioSafetyProperties safetyProperties,
-            FingerprintRepository fingerprints) {
+            FingerprintRepository fingerprints,
+            PipelineTelemetry telemetry) {
+        this.telemetry = telemetry;
         this.storage = storage;
         this.decoder = new FfmpegAudioDecoder(
                 audioProperties.getFfmpegBinary(), safetyProperties.getFfprobeBinary(), safetyProperties);
@@ -42,10 +46,13 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
 
     @Override
     public IndexingResult index(UUID trackId, InputAudio audio) {
-        DecodedAudio decodedAudio = decode(audio);
-        List<FingerprintOccurrence> fingerprintOccurrences =
-                fingerprinting.fingerprint(new AudioSamples(decodedAudio.samples(), decodedAudio.sampleRate()));
-        fingerprints.replace(trackId, fingerprintOccurrences);
+        DecodedAudio decodedAudio = telemetry.measure("index", "decode", () -> decode(audio, "index"));
+        List<FingerprintOccurrence> fingerprintOccurrences = fingerprinting.fingerprint(
+                new AudioSamples(decodedAudio.samples(), decodedAudio.sampleRate()), "index", telemetry);
+        telemetry.measure("index", "fingerprint_write", () -> {
+            fingerprints.replace(trackId, fingerprintOccurrences);
+            return null;
+        });
         return new IndexingResult(
                 Math.round(decodedAudio.durationSeconds() * MILLISECONDS_PER_SECOND), fingerprintOccurrences.size());
     }
@@ -54,21 +61,23 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
     public RecognitionResult recognize(InputAudio audio) {
         long startedNanos = System.nanoTime();
         long decodeStartedNanos = System.nanoTime();
-        DecodedAudio decodedAudio = decode(audio);
+        DecodedAudio decodedAudio = telemetry.measure("recognize", "decode", () -> decode(audio, "recognize"));
         long decodeMs = elapsedMs(decodeStartedNanos);
         long fingerprintStartedNanos = System.nanoTime();
-        List<FingerprintOccurrence> sampleFingerprints =
-                fingerprinting.fingerprint(new AudioSamples(decodedAudio.samples(), decodedAudio.sampleRate()));
+        List<FingerprintOccurrence> sampleFingerprints = fingerprinting.fingerprint(
+                new AudioSamples(decodedAudio.samples(), decodedAudio.sampleRate()), "recognize", telemetry);
         long fingerprintMs = elapsedMs(fingerprintStartedNanos);
         List<Long> distinctHashes = sampleFingerprints.stream()
                 .map(FingerprintOccurrence::hash)
                 .distinct()
                 .toList();
         long lookupStartedNanos = System.nanoTime();
-        List<FingerprintMatch> storedMatches = fingerprints.findMatches(distinctHashes);
+        List<FingerprintMatch> storedMatches =
+                telemetry.measure("recognize", "lookup", () -> fingerprints.findMatches(distinctHashes));
         long lookupMs = elapsedMs(lookupStartedNanos);
         long matchStartedNanos = System.nanoTime();
-        FingerprintMatcher.MatchResult match = matcher.match(sampleFingerprints, storedMatches);
+        FingerprintMatcher.MatchResult match =
+                telemetry.measure("recognize", "matching", () -> matcher.match(sampleFingerprints, storedMatches));
         long matchMs = elapsedMs(matchStartedNanos);
         long sampleDurationMs = Math.round(decodedAudio.durationSeconds() * MILLISECONDS_PER_SECOND);
         log.info(
@@ -100,9 +109,9 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
         return (System.nanoTime() - startedNanos) / 1_000_000;
     }
 
-    private DecodedAudio decode(InputAudio audio) {
+    private DecodedAudio decode(InputAudio audio, String operation) {
         try (InputStream content = storage.get(audio.bucket(), audio.objectKey())) {
-            return decoder.decode(content);
+            return decoder.decode(content, operation, telemetry);
         } catch (java.io.IOException exception) {
             throw new IllegalStateException("Could not close audio input", exception);
         }

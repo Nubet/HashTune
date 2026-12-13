@@ -28,6 +28,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class IndexingJobServiceTest {
+    private final io.micrometer.core.instrument.simple.SimpleMeterRegistry meters =
+            new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+    private final com.norbertfila.hashtune.telemetry.PipelineTelemetry telemetry =
+            new com.norbertfila.hashtune.telemetry.PipelineTelemetry(
+                    meters, io.micrometer.observation.ObservationRegistry.NOOP);
     private final TrackRepository tracks = mock(TrackRepository.class);
     private final IndexingJobRepository jobs = mock(IndexingJobRepository.class);
     private final AudioRecognitionEngine engine = mock(AudioRecognitionEngine.class);
@@ -50,7 +55,8 @@ class IndexingJobServiceTest {
                 storage,
                 indexingProperties,
                 Runnable::run,
-                new IndexingJobCompletion(jobs, tracks));
+                new IndexingJobCompletion(jobs, tracks),
+                telemetry);
         when(jobs.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -71,6 +77,14 @@ class IndexingJobServiceTest {
         var savedTrack = org.mockito.ArgumentCaptor.forClass(Track.class);
         verify(tracks).save(savedTrack.capture());
         assertThat(savedTrack.getValue().status()).isEqualTo(TrackStatus.UPLOADED);
+        assertThat(meters.get("hashtune.indexing.attempts")
+                        .tag("outcome", "retry")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(meters.find("hashtune.indexing.executions").counter()).isNull();
+        assertThat(meters.get("hashtune.pipeline.active").longTaskTimer().activeTasks())
+                .isZero();
     }
 
     @Test
@@ -103,6 +117,11 @@ class IndexingJobServiceTest {
         verify(jobs).save(savedJob.capture());
         assertThat(savedJob.getValue().status()).isEqualTo(IndexingJobStatus.FAILED);
         assertThat(savedJob.getValue().nextAttemptAt()).isNull();
+        assertThat(meters.get("hashtune.indexing.executions")
+                        .tag("outcome", "failed")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
     }
 
     @Test

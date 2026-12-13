@@ -40,7 +40,14 @@ class MtgJamendoSeederTest {
         coverArtProvider = mock(CoverArtProvider.class);
         fingerprints = mock(FingerprintRepository.class);
         seeder = new MtgJamendoSeeder(
-                properties, storage, new StorageProperties(), tracks, jobs, coverArtProvider, fingerprints);
+                properties,
+                storage,
+                new StorageProperties(),
+                tracks,
+                jobs,
+                coverArtProvider,
+                fingerprints,
+                com.norbertfila.hashtune.telemetry.PipelineTelemetry.NOOP);
     }
 
     @Test

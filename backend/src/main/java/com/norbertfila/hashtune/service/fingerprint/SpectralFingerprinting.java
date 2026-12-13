@@ -1,6 +1,7 @@
 package com.norbertfila.hashtune.service.fingerprint;
 
 import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.util.List;
 
 public final class SpectralFingerprinting {
@@ -23,9 +24,30 @@ public final class SpectralFingerprinting {
     }
 
     public List<FingerprintOccurrence> fingerprint(AudioSamples audio) {
-        AudioSamples preprocessedAudio = preprocessor.preprocess(audio);
-        SpectrumFrames spectrum = spectrumAnalyzer.analyze(preprocessedAudio);
-        List<SpectralPeak> peaks = peakExtractor.extract(spectrum);
-        return fingerprintEncoder.encode(peaks);
+        return fingerprint(audio, "test", PipelineTelemetry.NOOP);
+    }
+
+    public List<FingerprintOccurrence> fingerprint(AudioSamples audio, String operation, PipelineTelemetry telemetry) {
+        long started = System.nanoTime();
+        AudioSamples preprocessedAudio =
+                telemetry.measure(operation, "preprocessing", () -> preprocessor.preprocess(audio));
+        SpectrumFrames spectrum =
+                telemetry.measure(operation, "fft", () -> spectrumAnalyzer.analyze(preprocessedAudio));
+        List<SpectralPeak> peaks = telemetry.measure(operation, "peaks", () -> peakExtractor.extract(spectrum));
+        List<FingerprintOccurrence> result =
+                telemetry.measure(operation, "encoding", () -> fingerprintEncoder.encode(peaks));
+        double seconds = audio.values().length / (double) audio.sampleRate();
+        telemetry.amount("hashtune.audio.duration.seconds", operation, seconds);
+        telemetry.amount(
+                "hashtune.fingerprint.frames", operation, spectrum.frames().size());
+        telemetry.amount("hashtune.fingerprint.peaks", operation, peaks.size());
+        telemetry.amount("hashtune.fingerprint.generated", operation, result.size());
+        if (seconds > 0) {
+            telemetry.amount("hashtune.fingerprint.density", operation, result.size() / seconds);
+            telemetry.amount(
+                    "hashtune.fingerprint.realtime.ratio", operation, (System.nanoTime() - started) / 1e9 / seconds);
+        }
+        if (result.isEmpty()) telemetry.count("hashtune.fingerprint.empty", operation, "empty");
+        return result;
     }
 }

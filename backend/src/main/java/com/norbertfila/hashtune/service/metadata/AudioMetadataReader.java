@@ -9,6 +9,7 @@ import com.norbertfila.hashtune.configuration.AudioSafetyProperties;
 import com.norbertfila.hashtune.exceptions.ErrorCode;
 import com.norbertfila.hashtune.exceptions.audio.AudioInputRejectedException;
 import com.norbertfila.hashtune.service.audio.AudioInput;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,8 +35,18 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class AudioMetadataReader {
     private final AudioSafetyProperties safetyProperties;
+    private final PipelineTelemetry telemetry;
 
     public AudioMetadata read(AudioInput file) {
+        AudioMetadata metadata = telemetry.measure("ingestion", "metadata", () -> readMetadata(file));
+        telemetry.count(
+                "hashtune.metadata.results",
+                "read",
+                metadata.title() == null && metadata.artist() == null ? "empty" : "present");
+        return metadata;
+    }
+
+    private AudioMetadata readMetadata(AudioInput file) {
         if (isFlac(file)) {
             return readFlac(file);
         }
@@ -47,6 +58,7 @@ public class AudioMetadataReader {
                     isMp3(file) ? Mp3MetadataReader.readMetadata(input) : ImageMetadataReader.readMetadata(input);
             return AudioMetadata.basic(value(metadata, "title"), value(metadata, "artist"), value(metadata, "album"));
         } catch (IOException | ImageProcessingException exception) {
+            telemetry.count("hashtune.metadata.errors", "read", "fallback");
             log.debug("Could not read optional audio metadata from {}", file.originalFilename(), exception);
             return AudioMetadata.empty();
         }
@@ -97,6 +109,7 @@ public class AudioMetadataReader {
                 | InvalidAudioFrameException
                 | ReadOnlyFileException
                 | TagException exception) {
+            telemetry.count("hashtune.metadata.errors", "read", "fallback");
             log.debug("Could not read optional audio metadata from {}", file.originalFilename(), exception);
             return AudioMetadata.empty();
         } finally {
@@ -104,6 +117,7 @@ public class AudioMetadataReader {
                 try {
                     Files.deleteIfExists(temporaryFile);
                 } catch (IOException exception) {
+                    telemetry.count("hashtune.cleanup.failures", "metadata_temp", "error");
                     // Temporary file cleanup is best effort.
                     log.debug("Could not delete temporary metadata file {}", temporaryFile, exception);
                 }

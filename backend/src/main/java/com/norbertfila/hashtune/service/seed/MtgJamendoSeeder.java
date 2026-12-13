@@ -12,6 +12,7 @@ import com.norbertfila.hashtune.repository.indexing.IndexingJobRepository;
 import com.norbertfila.hashtune.repository.track.TrackRepository;
 import com.norbertfila.hashtune.service.metadata.CoverArtProvider;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -46,6 +47,7 @@ public class MtgJamendoSeeder implements ApplicationRunner {
     private final IndexingJobRepository jobs;
     private final CoverArtProvider coverArtProvider;
     private final FingerprintRepository fingerprints;
+    private final PipelineTelemetry telemetry;
 
     @Override
     public void run(ApplicationArguments args) throws IOException {
@@ -61,57 +63,71 @@ public class MtgJamendoSeeder implements ApplicationRunner {
 
         for (Map<String, String> row : rows) {
             Path audio = resolveAudio(directory, required(row, "audio_path"));
-            String checksum = sha256(audio);
-            Optional<Track> existing = tracks.findByChecksum(checksum);
-            if (existing.isPresent()) {
-                Track existingTrack = markAsMtgJamendo(existing.get());
-                refreshCoverArt(existingTrack);
-                if (!jobs.existsByTrackId(existingTrack.id())) {
-                    Instant now = Instant.now();
-                    jobs.save(new IndexingJob(
-                            UUID.randomUUID(),
-                            existingTrack.id(),
-                            IndexingJobStatus.PENDING,
-                            0,
-                            0,
-                            null,
-                            null,
-                            now,
-                            null,
-                            null));
-                }
-                skipped++;
-                continue;
-            }
-
-            UUID id = UUID.nameUUIDFromBytes(
-                    ("mtg-jamendo:" + required(row, "track_id")).getBytes(StandardCharsets.UTF_8));
-            String objectKey = "audio/" + id + "/original-" + audio.getFileName();
-            try (InputStream input = Files.newInputStream(audio)) {
-                storage.put(storageProperties.getAudioBucket(), objectKey, input, Files.size(audio), "audio/mpeg");
-            }
-
-            Instant now = Instant.now();
-            Track track = tracks.save(new Track(
-                    id,
-                    required(row, "title"),
-                    required(row, "artist"),
-                    required(row, "album"),
-                    TrackOrigin.MTG_JAMENDO,
-                    null,
-                    Math.round(Double.parseDouble(required(row, "duration_seconds")) * 1000),
-                    objectKey,
-                    checksum,
-                    TrackStatus.UPLOADED,
-                    now,
-                    now));
-            track = refreshCoverArt(track);
-            jobs.save(new IndexingJob(
-                    UUID.randomUUID(), track.id(), IndexingJobStatus.PENDING, 0, 0, null, null, now, null, null));
-            imported++;
+            String result = telemetry.ingestion(
+                    "seed",
+                    Files.size(audio),
+                    () -> {
+                        try {
+                            return importRow(row, audio);
+                        } catch (IOException failure) {
+                            throw new java.io.UncheckedIOException(failure);
+                        }
+                    },
+                    value -> value);
+            if (result.equals("accepted")) imported++;
+            else skipped++;
         }
 
         log.info("MTG-Jamendo seed complete: imported={}, skipped={}", imported, skipped);
+    }
+
+    private String importRow(Map<String, String> row, Path audio) throws IOException {
+        String checksum = telemetry.measure("seed", "checksum", () -> sha256(audio));
+        Optional<Track> existing = tracks.findByChecksum(checksum);
+        if (existing.isPresent()) {
+            Track existingTrack = markAsMtgJamendo(existing.get());
+            refreshCoverArt(existingTrack);
+            if (!jobs.existsByTrackId(existingTrack.id())) {
+                Instant now = Instant.now();
+                jobs.save(new IndexingJob(
+                        UUID.randomUUID(),
+                        existingTrack.id(),
+                        IndexingJobStatus.PENDING,
+                        0,
+                        0,
+                        null,
+                        null,
+                        now,
+                        null,
+                        null));
+            }
+            return "duplicate";
+        }
+
+        UUID id = UUID.nameUUIDFromBytes(("mtg-jamendo:" + required(row, "track_id")).getBytes(StandardCharsets.UTF_8));
+        String objectKey = "audio/" + id + "/original-" + audio.getFileName();
+        try (InputStream input = Files.newInputStream(audio)) {
+            storage.put(storageProperties.getAudioBucket(), objectKey, input, Files.size(audio), "audio/mpeg");
+        }
+
+        Instant now = Instant.now();
+        Track track = tracks.save(new Track(
+                id,
+                required(row, "title"),
+                required(row, "artist"),
+                required(row, "album"),
+                TrackOrigin.MTG_JAMENDO,
+                null,
+                Math.round(Double.parseDouble(required(row, "duration_seconds")) * 1000),
+                objectKey,
+                checksum,
+                TrackStatus.UPLOADED,
+                now,
+                now));
+        track = refreshCoverArt(track);
+        jobs.save(new IndexingJob(
+                UUID.randomUUID(), track.id(), IndexingJobStatus.PENDING, 0, 0, null, null, now, null, null));
+        return "accepted";
     }
 
     private Track refreshCoverArt(Track track) {

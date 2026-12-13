@@ -21,6 +21,7 @@ import com.norbertfila.hashtune.service.metadata.CoverArtProvider;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
 import com.norbertfila.hashtune.service.validation.AudioUploadValidator;
 import com.norbertfila.hashtune.service.validation.BoundedInputStream;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -50,20 +51,42 @@ public class TrackService {
     private final AudioUploadValidator audioUploadValidator;
     private final AudioMetadataReader metadataReader;
     private final CoverArtProvider coverArtProvider;
+    private final PipelineTelemetry telemetry;
 
     @Transactional
     public UploadResult upload(AudioInput file) {
-        validate(file);
-        String checksum = checksum(file);
-        ensureNew(checksum);
-        return saveUpload(file, checksum, TrackOrigin.HASH_TUNE, null, IndexingJobStatus.AWAITING_CONFIRMATION);
+        return telemetry.ingestion(
+                "upload",
+                file == null ? 0 : file.size(),
+                () -> {
+                    validate(file);
+                    String checksum = telemetry.measure("ingestion", "checksum", () -> checksum(file));
+                    telemetry.measure("ingestion", "deduplication", () -> {
+                        ensureNew(checksum);
+                        return null;
+                    });
+                    return saveUpload(
+                            file, checksum, TrackOrigin.HASH_TUNE, null, IndexingJobStatus.AWAITING_CONFIRMATION);
+                },
+                result -> "accepted");
     }
 
     @Transactional
     public ImportResult importTrack(AudioInput file, TrackOrigin origin, String relativePath) {
+        return telemetry.ingestion(
+                "import",
+                file == null ? 0 : file.size(),
+                () -> processImport(file, origin, relativePath),
+                result -> result.status().equals("DUPLICATE") ? "duplicate" : "accepted");
+    }
+
+    private ImportResult processImport(AudioInput file, TrackOrigin origin, String relativePath) {
         validate(file);
-        String checksum = checksum(file);
-        Track existing = tracks.findByChecksum(checksum).orElse(null);
+        String checksum = telemetry.measure("ingestion", "checksum", () -> checksum(file));
+        Track existing = telemetry.measure(
+                "ingestion",
+                "deduplication",
+                () -> tracks.findByChecksum(checksum).orElse(null));
         if (existing != null) {
             return new ImportResult(
                     "DUPLICATE", existing, jobs.findByTrackId(existing.id()).orElse(null));
@@ -105,32 +128,38 @@ public class TrackService {
                         coverArtMimeType);
             }
             Instant now = Instant.now();
-            Track track = tracks.save(new Track(
-                    id,
-                    title,
-                    artist,
-                    album,
-                    origin,
-                    metadata.albumArtist(),
-                    metadata.composer(),
-                    metadata.genre(),
-                    metadata.releaseYear(),
-                    metadata.trackNumber(),
-                    metadata.discNumber(),
-                    metadata.isrc(),
-                    metadata.barcode(),
-                    metadata.comment(),
-                    coverArtUrl,
-                    coverArtObjectKey,
-                    coverArtMimeType,
-                    null,
-                    key,
-                    checksum,
-                    TrackStatus.UPLOADED,
-                    now,
-                    now));
-            IndexingJob job = jobs.save(new IndexingJob(
-                    UUID.randomUUID(), track.id(), initialJobStatus, 0, 0, null, null, now, null, null));
+            Track track = telemetry.measure(
+                    "ingestion",
+                    "track_save",
+                    () -> tracks.save(new Track(
+                            id,
+                            title,
+                            artist,
+                            album,
+                            origin,
+                            metadata.albumArtist(),
+                            metadata.composer(),
+                            metadata.genre(),
+                            metadata.releaseYear(),
+                            metadata.trackNumber(),
+                            metadata.discNumber(),
+                            metadata.isrc(),
+                            metadata.barcode(),
+                            metadata.comment(),
+                            coverArtUrl,
+                            coverArtObjectKey,
+                            coverArtMimeType,
+                            null,
+                            key,
+                            checksum,
+                            TrackStatus.UPLOADED,
+                            now,
+                            now)));
+            IndexingJob job = telemetry.measure(
+                    "ingestion",
+                    "job_save",
+                    () -> jobs.save(new IndexingJob(
+                            UUID.randomUUID(), track.id(), initialJobStatus, 0, 0, null, null, now, null, null)));
             return new UploadResult(track, job);
         } catch (IOException exception) {
             cleanupUploadedObjects(uploadedKeys);
@@ -248,6 +277,7 @@ public class TrackService {
             try {
                 storage.delete(storageProperties.getAudioBucket(), objectKey);
             } catch (RuntimeException cleanupFailure) {
+                telemetry.count("hashtune.cleanup.failures", "upload", "error");
                 log.warn("Could not clean up uploaded object {}", objectKey, cleanupFailure);
             }
         }
@@ -310,7 +340,10 @@ public class TrackService {
     }
 
     private void validate(AudioInput file) {
-        audioUploadValidator.validate(file);
+        telemetry.measure("ingestion", "validation", () -> {
+            audioUploadValidator.validate(file);
+            return null;
+        });
     }
 
     private String checksum(AudioInput file) {

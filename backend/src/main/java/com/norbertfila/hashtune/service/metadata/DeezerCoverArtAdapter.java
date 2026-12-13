@@ -1,6 +1,7 @@
 package com.norbertfila.hashtune.service.metadata;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -17,10 +18,12 @@ import org.springframework.web.util.UriComponentsBuilder;
 @RequiredArgsConstructor
 public class DeezerCoverArtAdapter implements CoverArtProvider {
     private final RestClient deezerClient;
+    private final PipelineTelemetry telemetry;
 
     @Override
     public Optional<String> findCoverArt(String title, String artist, String album) {
         if (isBlank(title) || isBlank(artist) || "Unknown".equalsIgnoreCase(artist)) {
+            telemetry.count("hashtune.cover.results", "deezer", "skipped");
             return Optional.empty();
         }
 
@@ -32,16 +35,21 @@ public class DeezerCoverArtAdapter implements CoverArtProvider {
                 .toUri();
 
         try {
-            DeezerSearchResponse response =
-                    deezerClient.get().uri(uri).retrieve().body(DeezerSearchResponse.class);
-            return response == null
+            DeezerSearchResponse response = telemetry.measure(
+                    "ingestion",
+                    "cover_lookup",
+                    () -> deezerClient.get().uri(uri).retrieve().body(DeezerSearchResponse.class));
+            Optional<String> result = response == null
                     ? Optional.empty()
                     : response.data().stream()
-                            .filter(result -> matches(result, title, artist))
+                            .filter(candidate -> matches(candidate, title, artist))
                             .map(DeezerTrack::coverArtUrl)
                             .filter(url -> !isBlank(url))
                             .findFirst();
+            telemetry.count("hashtune.cover.results", "deezer", result.isPresent() ? "found" : "not_found");
+            return result;
         } catch (RestClientException exception) {
+            telemetry.count("hashtune.cover.results", "deezer", "error");
             log.debug("Could not resolve cover art from Deezer for {} - {}", artist, title, exception);
             return Optional.empty();
         }

@@ -77,7 +77,7 @@ public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
         return repository.findReadyJobs(IndexingJobStatus.PENDING, now, PageRequest.of(0, 1)).stream()
                 .findFirst()
                 .map(job -> {
-                    job.start(now);
+                    job.start(Instant.now());
                     return toDomain(repository.save(job));
                 });
     }

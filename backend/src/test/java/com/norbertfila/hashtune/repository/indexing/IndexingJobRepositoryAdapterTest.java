@@ -50,11 +50,14 @@ class IndexingJobRepositoryAdapterTest {
                 .thenReturn(List.of(entity));
         when(repository.save(entity)).thenReturn(entity);
 
-        Optional<IndexingJob> claimed = adapter.claimNextPending(Instant.now());
+        Instant cutoff = Instant.now().minusSeconds(10);
+        Optional<IndexingJob> claimed = adapter.claimNextPending(cutoff);
+
+        assertThat(entity.getStartedAt()).isAfter(cutoff);
 
         assertThat(claimed).isPresent().get().extracting(IndexingJob::status).isEqualTo(IndexingJobStatus.PROCESSING);
         assertThat(entity.getAttempts()).isEqualTo(2);
-        verify(repository).findReadyJobs(eq(IndexingJobStatus.PENDING), any(), any(Pageable.class));
+        verify(repository).findReadyJobs(eq(IndexingJobStatus.PENDING), eq(cutoff), any(Pageable.class));
     }
 
     @Test

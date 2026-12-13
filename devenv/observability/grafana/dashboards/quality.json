@@ -1,0 +1,147 @@
+{
+  "uid": "hashtune-quality",
+  "title": "HashTune ? Recognition Quality",
+  "schemaVersion": 41,
+  "tags": [
+    "hashtune"
+  ],
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Mode and source / minute",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation,outcome) (rate(hashtune_recognition_requests_total{traffic=\"application\"}[5m])) * 60",
+          "legendFormat": "{{operation}} / {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Matcher reasons / minute",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation,outcome) (rate(hashtune_recognition_decisions_total{traffic=\"application\"}[5m])) * 60",
+          "legendFormat": "{{operation}} / {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Sample length and result / minute",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation,outcome) (rate(hashtune_recognition_samples_total{traffic=\"application\"}[5m])) * 60",
+          "legendFormat": "{{operation}} / {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Confidence ? cumulative observations / minute",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (le) (rate(hashtune_recognition_confidence_bucket{traffic=\"application\"}[5m])) * 60",
+          "legendFormat": "? {{le}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Mean candidates",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(hashtune_recognition_candidates_sum{operation=\"recognize\",traffic=\"application\"}[5m])) / sum(rate(hashtune_recognition_candidates_count{operation=\"recognize\",traffic=\"application\"}[5m]))",
+          "legendFormat": ""
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Mean fingerprints per audio second",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(hashtune_fingerprint_density_sum{operation=\"recognize\",traffic=\"application\"}[5m])) / sum(rate(hashtune_fingerprint_density_count{operation=\"recognize\",traffic=\"application\"}[5m]))",
+          "legendFormat": ""
+        }
+      ]
+    }
+  ]
+}

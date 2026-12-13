@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class CatalogMetrics {
     private final JdbcTemplate jdbc;
+    private volatile long tracks;
     private volatile long tableBytes;
     private volatile long indexBytes;
     private volatile long knownRows;
@@ -24,6 +25,7 @@ public class CatalogMetrics {
 
     public CatalogMetrics(JdbcTemplate jdbc, MeterRegistry meters) {
         this.jdbc = jdbc;
+        Gauge.builder("hashtune.catalog.tracks", this, self -> self.tracks).register(meters);
         Gauge.builder("hashtune.catalog.fingerprint.table.bytes", this, self -> self.tableBytes)
                 .register(meters);
         Gauge.builder("hashtune.catalog.fingerprint.index.bytes", this, self -> self.indexBytes)
@@ -39,10 +41,11 @@ public class CatalogMetrics {
     public void refresh() {
         try {
             jdbc.query("""
-                    SELECT pg_relation_size('audio_fingerprints') AS table_bytes,
+                    SELECT (SELECT count(*) FROM tracks) AS tracks, pg_relation_size('audio_fingerprints') AS table_bytes,
                         pg_indexes_size('audio_fingerprints') AS index_bytes,
                         (SELECT COALESCE(SUM(fingerprint_count), 0) FROM fingerprint_index_metadata) AS known_rows
                     """, (org.springframework.jdbc.core.RowCallbackHandler) row -> {
+                tracks = row.getLong("tracks");
                 tableBytes = row.getLong("table_bytes");
                 indexBytes = row.getLong("index_bytes");
                 knownRows = row.getLong("known_rows");

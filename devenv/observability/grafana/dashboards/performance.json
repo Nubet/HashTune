@@ -1,0 +1,167 @@
+{
+  "uid": "hashtune-performance",
+  "title": "HashTune ? Fingerprint Performance",
+  "schemaVersion": 41,
+  "tags": [
+    "hashtune"
+  ],
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Stage P95 / seconds",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, operation, stage) (rate(hashtune_pipeline_stage_duration_seconds_bucket{traffic=\"application\"}[5m])))",
+          "legendFormat": "{{operation}} / {{stage}}"
+        }
+      ],
+      "description": "Application traffic only; benchmarks are available in Recognition & Runtime. Includes failed attempts. Stages are nested: do not sum decode and its child stages."
+    },
+    {
+      "id": 2,
+      "title": "Fingerprint density and compute cost",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation) (rate(hashtune_fingerprint_density_sum{traffic=\"application\"}[5m])) / sum by (operation) (rate(hashtune_fingerprint_density_count{traffic=\"application\"}[5m]))",
+          "legendFormat": "{{operation}} fingerprints/audio second"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (operation) (rate(hashtune_fingerprint_realtime_ratio_sum{traffic=\"application\"}[5m])) / sum by (operation) (rate(hashtune_fingerprint_realtime_ratio_count{traffic=\"application\"}[5m]))",
+          "legendFormat": "{{operation}} compute/audio second"
+        }
+      ],
+      "description": "Application traffic only. Average per-file fingerprints per audio second and compute wall seconds per audio second. Compare only equivalent configuration and workloads."
+    },
+    {
+      "id": 3,
+      "title": "Committed fingerprint rows / second",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(hashtune_fingerprint_persisted_sum[5m]))",
+          "legendFormat": "committed rows/s"
+        }
+      ],
+      "description": "Records are counted after transaction commit. Reindex replaces rows; this is write throughput, not net index growth."
+    },
+    {
+      "id": 4,
+      "title": "Fingerprint table and indexes / bytes",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hashtune_catalog_fingerprint_table_bytes)",
+          "legendFormat": "table bytes"
+        },
+        {
+          "refId": "B",
+          "expr": "max(hashtune_catalog_fingerprint_index_bytes)",
+          "legendFormat": "index bytes"
+        }
+      ],
+      "description": "PostgreSQL physical size, sampled every minute. Use max across replicas. Includes legacy rows and database bloat; this is not just the current logical fingerprint count."
+    },
+    {
+      "id": 5,
+      "title": "Known fingerprint rows and catalog snapshot age",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hashtune_catalog_fingerprint_known_rows)",
+          "legendFormat": "known rows"
+        },
+        {
+          "refId": "B",
+          "expr": "time() - min(hashtune_catalog_refreshed_timestamp)",
+          "legendFormat": "snapshot age / s"
+        }
+      ],
+      "description": "Logical row count comes from versioned metadata and excludes legacy indexes. Snapshot age should stay below 120 seconds."
+    },
+    {
+      "id": 6,
+      "title": "Mean lookup rows",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(hashtune_recognition_lookup_rows_sum{traffic=\"application\"}[5m])) / sum(rate(hashtune_recognition_lookup_rows_count{traffic=\"application\"}[5m]))",
+          "legendFormat": ""
+        }
+      ]
+    }
+  ]
+}

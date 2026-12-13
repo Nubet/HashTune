@@ -53,6 +53,30 @@ class PipelineTelemetryTest {
     }
 
     @Test
+    void recordsFatalRequestFailureAndRethrowsIt() {
+        var failure = new AssertionError("request failed");
+        assertThatThrownBy(() -> telemetry.request(
+                        "recognition",
+                        "recognize",
+                        1,
+                        () -> {
+                            throw failure;
+                        },
+                        result -> "matched"))
+                .isSameAs(failure);
+        assertThat(meters.get("hashtune.recognition.requests")
+                        .tag("outcome", "error")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(meters.get("hashtune.recognition.duration")
+                        .tag("outcome", "error")
+                        .timer()
+                        .count())
+                .isEqualTo(1);
+    }
+
+    @Test
     void fatalStageFailureIsNeverReportedAsSuccess() {
         var failure = new OutOfMemoryError("simulated failure");
         assertThatThrownBy(() -> telemetry.measure("index", "fft", () -> {

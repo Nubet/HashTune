@@ -1,0 +1,140 @@
+"""Validate and compare immutable paired-http-v1 observations offline."""
+
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+
+from . import recognition as api
+from .paired import STAGES, signature
+
+
+def key(row):
+    return row["trial"], row["phase"], row["batch"], row["sequence"]
+
+
+def load(path):
+    with path.open(encoding="utf-8") as source:
+        header, *events = (json.loads(line) for line in source)
+    if (header["schema"] != "paired-http-v1" or header["scoring"] != api.SCORING
+            or not events or events[-1]["type"] != "complete"):
+        raise ValueError(f"Incomplete or incompatible run: {path}")
+    signature(header["context"])
+    w = header["workload"]
+    expected = {}
+    for trial in range(w["trials"]):
+        expected[trial, "cold", 0] = w["workers"]
+        expected[trial, "warmup", 0] = w["samples"]
+        for number in range(1, w["passes"] + 1):
+            expected[trial, "warm", number] = w["samples"]
+    rows, timings, durations = {}, {}, {}
+    starts, ends = {}, {}
+    for event in events:
+        if event["type"] in ("reset", "end"):
+            processes = starts if event["type"] == "reset" else ends
+            if event["trial"] in processes:
+                raise ValueError("Duplicate process diagnostic")
+            processes[event["trial"]] = event["resources"]["processStartedAt"]
+        elif event["type"] == "request":
+            if key(event) in rows or event["outcome"] == "error":
+                raise ValueError("Duplicate or failed request")
+            api.finite_number(event["latency_ms"], "latency")
+            rows[key(event)] = event
+        elif event["type"] == "timing":
+            if event["trace_id"] in timings:
+                raise ValueError("Duplicate trace")
+            timings[event["trace_id"]] = event["engine"]
+        elif event["type"] == "batch":
+            batch = event["trial"], event["phase"], event["batch"]
+            if batch in durations or expected.get(batch) != event["count"]:
+                raise ValueError("Unexpected batch")
+            durations[batch] = api.finite_number(event["seconds"], "seconds", 1e-12)
+    if (starts != ends or set(starts) != set(range(w["trials"]))
+            or len(set(starts.values())) != w["trials"]):
+        raise ValueError("Unverified process reset or unexpected restart")
+    if durations.keys() != expected.keys() or rows.keys() != {
+        (*batch, i) for batch, count in expected.items() for i in range(count)
+    }:
+        raise ValueError("Missing or unexpected observations")
+    for row in rows.values():
+        if row["phase"] != "warmup":
+            engine = timings.pop(row["trace_id"], {})
+            row["engine"] = {k: api.finite_number(engine.get(k), k) for k in STAGES}
+    if timings:
+        raise ValueError("Unmatched timings")
+    return header, rows, durations
+
+
+def distribution(values):
+    return {f"p{p}": api.percentile(values, p / 100) for p in (50, 95, 99)}
+
+
+def summarize(run, phase):
+    header, rows, durations = run
+    measured = [r for r in rows.values() if r["phase"] == phase]
+    groups = defaultdict(list)
+    for row in measured:
+        groups[row.get("preset") or "unlabelled"].append(row)
+    trials = []
+    for trial in range(header["workload"]["trials"]):
+        subset = [r for r in measured if r["trial"] == trial]
+        seconds = sum(t for (i, p, _), t in durations.items() if i == trial and p == phase)
+        trials.append(dict(trial=trial, requests_per_second=len(subset) / seconds,
+                           **api.summarize(subset)))
+    return dict(**api.summarize(measured), trials=trials,
+                unique_clips=len({r["checksum"] for r in measured}),
+                presets={name: api.summarize(group) for name, group in groups.items()},
+                engine={k: distribution([r["engine"][k] for r in measured]) for k in STAGES})
+
+
+def comparable(header):
+    context = dict(header["context"])
+    context.pop("revision")
+    runtime = context.pop("runtime").copy()
+    runtime.pop("fingerprintStorage")
+    return context, runtime, header["runner"], header["dataset_id"], header["client"], header["workload"], header["environment"]
+
+
+def compare(before, after):
+    if comparable(before[0]) != comparable(after[0]):
+        raise ValueError("Different input, index, runtime, environment or workload")
+    modes = [r[0]["context"]["runtime"]["fingerprintStorage"].lower() for r in (before, after)]
+    if modes != ["postgres", "rocksdb"]:
+        raise ValueError("Expected PostgreSQL baseline and RocksDB candidate")
+    changes = []
+    for position, left in before[1].items():
+        right = after[1][position]
+        if any(left.get(k) != right.get(k) for k in ("path", "checksum", "expected_track_id", "source_start_ms")):
+            raise ValueError("Unpaired input or different request order")
+        if left["phase"] == "warmup":
+            continue
+        def result(row):
+            payload = row["response"]
+            return [row["outcome"], (payload.get("track") or {}).get("id"), payload.get("matchedAtMs")]
+        if result(left) != result(right):
+            changes.append(dict(position=position, path=left["path"], before=result(left), after=result(right)))
+    report = {"baseline": before[0], "candidate": after[0], "changes": changes, "parity": not changes}
+    for phase in ("cold", "warm"):
+        a, b = summarize(before, phase), summarize(after, phase)
+        report[phase] = dict(baseline=a, candidate=b, latency_ratio={
+            k: b["latency_ms"][k] / value if value else None for k, value in a["latency_ms"].items()
+        })
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("candidate", type=Path, nargs="?")
+    args = parser.parse_args()
+    baseline = load(args.baseline)
+    if args.candidate:
+        result = compare(baseline, load(args.candidate))
+    else:
+        result = {"run": baseline[0], **{p: summarize(baseline, p) for p in ("cold", "warm")}}
+    print(json.dumps(result, indent=2, allow_nan=False))
+    return 0 if result.get("parity", True) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

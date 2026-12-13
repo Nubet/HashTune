@@ -195,12 +195,15 @@ def validate_context(context):
 def recognize(base, token, sample, timeout):
     boundary = uuid4().hex
     trace_id = uuid4().hex
+    wav = sample["absolute"].read_bytes()
+    if "checksum" in sample and hashlib.sha256(wav).hexdigest() != sample["checksum"]:
+        raise ValueError("Audio changed after loading the dataset")
     body = (
         (
             f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="sample.wav"\r\n'
             "Content-Type: audio/wav\r\n\r\n"
         ).encode()
-        + sample["absolute"].read_bytes()
+        + wav
         + f"\r\n--{boundary}--\r\n".encode()
     )
     row = {key: value for key, value in sample.items() if key != "absolute"}

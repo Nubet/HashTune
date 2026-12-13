@@ -41,41 +41,58 @@ public class RecognitionService {
     private final AudioUploadValidator audioUploadValidator;
     private final PipelineTelemetry telemetry;
 
+    private enum Mode {
+        FINAL,
+        PROBE,
+        BENCHMARK;
+
+        boolean persist(boolean matched) {
+            return this == FINAL || this == PROBE && matched;
+        }
+    }
+
     @Transactional
     public Recognition recognize(ExternalIdentity owner, AudioInput file, RecognitionSource source) {
-        return process(owner, file, source, true);
+        return process(owner, file, source, Mode.FINAL);
     }
 
     @Transactional
     public Recognition probe(ExternalIdentity owner, AudioInput file, RecognitionSource source) {
-        return process(owner, file, source, false);
+        return process(owner, file, source, Mode.PROBE);
     }
 
-    private Recognition process(ExternalIdentity owner, AudioInput file, RecognitionSource source, boolean persist) {
-        String mode = (persist ? "final_" : "probe_") + source.name().toLowerCase(java.util.Locale.ROOT);
-        return telemetry.request(
-                "recognition",
-                mode,
-                file == null ? 0 : file.size(),
-                () -> processLimited(owner, file, source, persist),
-                result -> result.status() == RecognitionStatus.MATCHED ? "matched" : "no_match");
+    @Transactional(readOnly = true)
+    public Recognition benchmark(ExternalIdentity owner, AudioInput file) {
+        return process(owner, file, RecognitionSource.AUDIO_FILE, Mode.BENCHMARK);
     }
 
-    private Recognition processLimited(
-            ExternalIdentity owner, AudioInput file, RecognitionSource source, boolean persist) {
+    private Recognition process(ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode) {
+        String operation = mode.name().toLowerCase(java.util.Locale.ROOT) + "_"
+                + source.name().toLowerCase(java.util.Locale.ROOT);
+        try (var traffic =
+                org.slf4j.MDC.putCloseable("traffic", mode == Mode.BENCHMARK ? "benchmark" : "application")) {
+            return telemetry.request(
+                    "recognition",
+                    operation,
+                    file == null ? 0 : file.size(),
+                    () -> processLimited(owner, file, source, mode),
+                    result -> result.status() == RecognitionStatus.MATCHED ? "matched" : "no_match");
+        }
+    }
+
+    private Recognition processLimited(ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode) {
         if (!concurrencyLimiter.tryAcquire(owner)) {
             telemetry.count("hashtune.recognition.limited", "concurrency", "rejected");
             throw new TooManyRequestsException(java.time.Duration.ofSeconds(1));
         }
         try {
-            return processAudio(owner, file, source, persist);
+            return processAudio(owner, file, source, mode);
         } finally {
             concurrencyLimiter.release(owner);
         }
     }
 
-    private Recognition processAudio(
-            ExternalIdentity owner, AudioInput file, RecognitionSource source, boolean persist) {
+    private Recognition processAudio(ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode) {
         telemetry.measure("recognize", "validation", () -> {
             audioUploadValidator.validate(file);
             return null;
@@ -103,13 +120,15 @@ public class RecognitionService {
                     source,
                     result.sampleDurationMs(),
                     System.currentTimeMillis() - started,
-                    source == RecognitionSource.MICROPHONE && (persist || result.matched()) ? recordingKey : null,
-                    source == RecognitionSource.MICROPHONE && (persist || result.matched()) ? file.contentType() : null,
-                    source == RecognitionSource.MICROPHONE && (persist || result.matched())
+                    source == RecognitionSource.MICROPHONE && mode.persist(result.matched()) ? recordingKey : null,
+                    source == RecognitionSource.MICROPHONE && mode.persist(result.matched())
+                            ? file.contentType()
+                            : null,
+                    source == RecognitionSource.MICROPHONE && mode.persist(result.matched())
                             ? safeName(file.originalFilename())
                             : null,
                     Instant.now());
-            boolean shouldPersist = persist || entity.status() == RecognitionStatus.MATCHED;
+            boolean shouldPersist = mode.persist(entity.status() == RecognitionStatus.MATCHED);
             if (!shouldPersist) return entity;
             if (entity.recordingObjectKey() != null) {
                 try (InputStream recording = storage.get(storageProperties.getTempBucket(), key)) {

@@ -5,8 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class FingerprintEncoder {
-    private static final int TARGET_MINIMUM_MS = 23;
-    private static final int TARGET_MAXIMUM_MS = 4_644;
+    static final int TARGET_MINIMUM_MS = 23;
+    static final int TARGET_MAXIMUM_MS = 4_644;
     private final int fanOut;
 
     FingerprintEncoder() {

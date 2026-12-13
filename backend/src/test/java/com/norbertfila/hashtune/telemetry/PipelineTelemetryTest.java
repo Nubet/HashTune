@@ -15,6 +15,25 @@ class PipelineTelemetryTest {
     private final PipelineTelemetry telemetry = new PipelineTelemetry(meters, ObservationRegistry.create());
 
     @Test
+    void isolatesBenchmarkStagesFromApplicationTraffic() {
+        telemetry.measure("recognize", "lookup", () -> "application");
+        try (var traffic = org.slf4j.MDC.putCloseable("traffic", "benchmark")) {
+            telemetry.measure("recognize", "lookup", () -> "benchmark");
+        }
+        assertThat(meters.get("hashtune.pipeline.stage.duration")
+                        .tag("traffic", "application")
+                        .timer()
+                        .count())
+                .isEqualTo(1);
+        assertThat(meters.get("hashtune.pipeline.stage.duration")
+                        .tag("traffic", "benchmark")
+                        .timer()
+                        .count())
+                .isEqualTo(1);
+        assertThat(org.slf4j.MDC.get("traffic")).isNull();
+    }
+
+    @Test
     void recordsFailedStagesAndPreservesOriginalException() {
         IOException failure = new IOException("broken stream");
         assertThatThrownBy(() -> telemetry.measure("index", "audio_spool", () -> {

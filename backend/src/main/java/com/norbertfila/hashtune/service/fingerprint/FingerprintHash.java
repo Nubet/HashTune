@@ -1,9 +1,9 @@
 package com.norbertfila.hashtune.service.fingerprint;
 
 final class FingerprintHash {
-    private static final int FREQUENCY_BITS = 10;
-    private static final int TIME_DELTA_BITS = 10;
-    private static final int TIME_BUCKET_MS = 23;
+    static final int FREQUENCY_BITS = 10;
+    static final int TIME_DELTA_BITS = 10;
+    static final int TIME_BUCKET_MS = 23;
     private static final int TARGET_FREQUENCY_SHIFT = FREQUENCY_BITS;
     private static final int TIME_DELTA_SHIFT = FREQUENCY_BITS * 2;
     private static final int MILLISECONDS_PER_SECOND = 1_000;

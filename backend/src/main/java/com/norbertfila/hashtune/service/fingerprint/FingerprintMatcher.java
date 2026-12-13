@@ -10,10 +10,11 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 final class FingerprintMatcher {
-    private static final int OFFSET_BUCKET_SIZE_MS = 50;
-    private static final int MINIMUM_OFFSET_CLUSTER_SIZE = 8;
-    private static final double MINIMUM_CONFIDENCE = 0.02;
-    private static final double OFFSET_BIN_COUNT = 850;
+    static final int OFFSET_BUCKET_SIZE_MS = 50;
+    static final int MINIMUM_OFFSET_CLUSTER_SIZE = 8;
+    static final double MINIMUM_CONFIDENCE = 0.02;
+    static final double OFFSET_BIN_COUNT = 850;
+    static final double MINIMUM_SIGNIFICANCE = 3;
 
     MatchResult match(List<FingerprintOccurrence> sampleFingerprints, List<FingerprintMatch> storedMatches) {
         return diagnose(sampleFingerprints, storedMatches).match();
@@ -57,7 +58,7 @@ final class FingerprintMatcher {
         MatchResult accepted = candidates.stream()
                 .filter(result -> result.offsetClusterSize() >= MINIMUM_OFFSET_CLUSTER_SIZE)
                 .filter(result -> result.confidence() >= MINIMUM_CONFIDENCE)
-                .filter(result -> result.significance() >= 3)
+                .filter(result -> result.significance() >= MINIMUM_SIGNIFICANCE)
                 .max(Comparator.comparingDouble(MatchResult::significance))
                 .orElse(MatchResult.noMatch());
         MatchResult best = candidates.stream()

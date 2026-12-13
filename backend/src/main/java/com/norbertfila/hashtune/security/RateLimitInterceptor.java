@@ -29,6 +29,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
 
     private boolean isExpensiveRequest(HttpServletRequest request) {
         return "POST".equalsIgnoreCase(request.getMethod())
-                && request.getRequestURI().equals("/api/v1/recognitions");
+                && (request.getRequestURI().equals("/api/v1/recognitions")
+                        || request.getRequestURI().equals("/api/v1/admin/benchmark-recognitions"));
     }
 }

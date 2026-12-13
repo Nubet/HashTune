@@ -9,15 +9,19 @@ import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
+import jakarta.annotation.PostConstruct;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
+@ConditionalOnProperty(name = "app.telemetry.enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 @Slf4j
 public class PipelineTelemetry {
@@ -26,13 +30,16 @@ public class PipelineTelemetry {
     private final MeterRegistry meters;
     private final ObservationRegistry observations;
 
-    @jakarta.annotation.PostConstruct
+    @PostConstruct
     void initializeCounters() {
         for (String outcome : new String[] {"completed", "retry", "failed"})
-            meters.counter("hashtune.indexing.attempts", "operation", "index", "outcome", outcome);
+            meters.counter(
+                    "hashtune.indexing.attempts", "operation", "index", "outcome", outcome, "traffic", "application");
         for (String outcome : new String[] {"completed", "failed"})
-            meters.counter("hashtune.indexing.executions", "operation", "index", "outcome", outcome);
-        meters.counter("hashtune.indexing.recovered", "operation", "index", "outcome", "recovered");
+            meters.counter(
+                    "hashtune.indexing.executions", "operation", "index", "outcome", outcome, "traffic", "application");
+        meters.counter(
+                "hashtune.indexing.recovered", "operation", "index", "outcome", "recovered", "traffic", "application");
     }
 
     public LongTaskTimer.Sample active(String operation) {
@@ -53,6 +60,7 @@ public class PipelineTelemetry {
         String error = "none";
         Observation observation = Observation.createNotStarted("hashtune.pipeline.stage", observations)
                 .lowCardinalityKeyValue("operation", operation)
+                .lowCardinalityKeyValue("traffic", traffic(operation))
                 .lowCardinalityKeyValue("stage", stage)
                 .start();
         try (Observation.Scope ignored = observation.openScope()) {
@@ -66,7 +74,17 @@ public class PipelineTelemetry {
             long elapsed = System.nanoTime() - start;
             Timer.builder("hashtune.pipeline.stage.duration")
                     .description("Wall time of a pipeline stage, including failed attempts")
-                    .tags("operation", operation, "stage", stage, "outcome", outcome, "error_code", error)
+                    .tags(
+                            "operation",
+                            operation,
+                            "stage",
+                            stage,
+                            "outcome",
+                            outcome,
+                            "error_code",
+                            error,
+                            "traffic",
+                            traffic(operation))
                     .register(meters)
                     .record(elapsed, TimeUnit.NANOSECONDS);
             observation.lowCardinalityKeyValue("outcome", outcome).stop();
@@ -84,16 +102,19 @@ public class PipelineTelemetry {
 
     public void count(String name, String operation, String outcome) {
         if (this == NOOP) return;
-        meters.counter(name, "operation", operation, "outcome", outcome).increment();
+        meters.counter(name, "operation", operation, "outcome", outcome, "traffic", traffic(operation))
+                .increment();
     }
 
     public void amount(String name, String operation, double value) {
         if (this == NOOP) return;
         if (Double.isFinite(value) && value >= 0)
-            meters.summary(name, "operation", operation).record(value);
+            meters.summary(name, "operation", operation, "traffic", traffic(operation))
+                    .record(value);
     }
 
     public void duration(String name, String outcome, long nanos) {
+        if (this == NOOP) return;
         meters.timer(name, "outcome", outcome).record(Math.max(0, nanos), TimeUnit.NANOSECONDS);
     }
 
@@ -124,6 +145,7 @@ public class PipelineTelemetry {
             long bytes,
             Work<T, RuntimeException> work,
             java.util.function.Function<T, String> outcome) {
+        if (this == NOOP) return work.run();
         long start = System.nanoTime();
         amount("hashtune." + domain + ".file.bytes", operation, bytes);
         try {
@@ -152,7 +174,14 @@ public class PipelineTelemetry {
 
     private void requestResult(String domain, String operation, String outcome, long start) {
         count("hashtune." + domain + ".requests", operation, outcome);
-        meters.timer("hashtune." + domain + ".duration", "operation", operation, "outcome", outcome)
+        meters.timer(
+                        "hashtune." + domain + ".duration",
+                        "operation",
+                        operation,
+                        "outcome",
+                        outcome,
+                        "traffic",
+                        traffic(operation))
                 .record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
     }
 
@@ -164,5 +193,11 @@ public class PipelineTelemetry {
             if (cause instanceof DataAccessException) return "DATABASE_ERROR";
         }
         return "INTERNAL_ERROR";
+    }
+
+    private static String traffic(String operation) {
+        return operation.startsWith("benchmark_") || "benchmark".equals(MDC.get("traffic"))
+                ? "benchmark"
+                : "application";
     }
 }

@@ -94,6 +94,45 @@ class BenchmarkTest(unittest.TestCase):
         (root / "samples.jsonl").write_text(json.dumps(row), encoding="utf-8")
         return row
 
+    def test_builder_edition_scoring(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "clip.wav").write_bytes(b"RIFF-test-fixture")
+            track = dict(track_id="local", hashtune_track_id=str(uuid4()),
+                         artist="Michael Jackson", title="Billie Jean (Single Version)")
+            sample = dict(file="clip.wav", track_id="local", expected={"match": True},
+                          duration_ms=5000, offset_ms=500, preset="clean")
+            (root / "tracks.jsonl").write_text(json.dumps(track), encoding="utf-8")
+            (root / "samples.jsonl").write_text(json.dumps(sample), encoding="utf-8")
+            samples, digest = benchmark.load_dataset(root)
+            actual = dict(id=str(uuid4()), artist="MICHAEL Jackson", title="Billie Jean")
+            with patch.object(benchmark, "request_json", return_value=dict(
+                status="MATCHED", track=actual, matchedAtMs=123
+            )):
+                result = benchmark.recognize("http://localhost", "test", samples[0], 1)
+            self.assertEqual(result["outcome"], "alternate_edition")
+            self.assertNotIn("offset_error_ms", result)
+            summary = benchmark.summarize([result])
+            self.assertEqual(summary["song_accuracy"], 1)
+            self.assertEqual(summary["exact_track_accuracy"], 0)
+            self.assertEqual(summary["wrong_match_rate"], 0)
+            track["title"] = "Another Song"
+            (root / "tracks.jsonl").write_text(json.dumps(track), encoding="utf-8")
+            self.assertNotEqual(digest, benchmark.load_dataset(root)[1])
+
+    def test_edition_boundaries(self):
+        sample = dict(expected_track_id=str(uuid4()), artist="Alphaville", title="Big In Japan")
+        track = dict(id=str(uuid4()), artist="Alphaville", title="Big in Japan (Remaster)")
+        self.assertEqual(benchmark.classify(sample, track), "alternate_edition")
+        for suffix in (" (Live)", " [Remix]", " (Cover)", " II"):
+            actual = dict(track, title=sample["title"] + suffix)
+            self.assertEqual(benchmark.classify(sample, actual), "wrong_match")
+        for artist in ("Other", "", None):
+            self.assertEqual(benchmark.classify(sample, dict(track, artist=artist)), "wrong_match")
+        self.assertEqual(benchmark.classify(dict(sample, expected_track_id=None), track), "false_positive")
+        self.assertEqual(benchmark.classify(sample, None), "no_match")
+        self.assertEqual(benchmark.classify(sample, dict(track, id=sample["expected_track_id"])), "correct_match")
+
     def test_requires_ground_truth_and_rejects_path_escape(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

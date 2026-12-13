@@ -141,6 +141,21 @@ class BenchmarkTest(unittest.TestCase):
                 self.assertEqual(result["outcome"], "error")
                 self.assertEqual(request.call_count, 1)
 
+    def test_diagnostics_share_one_deadline_and_keep_partial_results(self):
+        rows = [dict(trace_id=str(i), started_at_ns=1, outcome="correct_match") for i in range(2)]
+        values = [[1, json.dumps({"event": "recognition.benchmark", "decode_ms": 5})]]
+        with (
+            patch.object(benchmark.time, "monotonic", side_effect=[10, 10.25, 11]),
+            patch.object(benchmark, "request_json", return_value={
+                "data": {"result": [{"values": values}]}
+            }) as request,
+        ):
+            self.assertEqual(benchmark.collect_diagnostics(rows, "http://localhost", 1), 1)
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(request.call_args.kwargs["timeout"], 0.75)
+        self.assertEqual(rows[0]["engine"]["decode_ms"], 5)
+        self.assertNotIn("engine", rows[1])
+
     def test_warmups_are_excluded_and_catalog_mutation_invalidates_report(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

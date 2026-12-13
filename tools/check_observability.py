@@ -72,7 +72,7 @@ def check(base, require_trace=False, domain=None):
     logs = get(
         base,
         "/api/datasources/proxy/uid/loki/loki/api/v1/query_range",
-        query='{service_name="hashtune-backend"} | json',
+        query='{service_name="hashtune-backend"} | json | __error__ = ""',
         limit=10,
     )
     if not logs["data"]["result"]:

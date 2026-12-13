@@ -226,7 +226,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (rate(hashtune_recognition_decisions_total{traffic=\"$traffic\"}[5m])) * 60",
+          "expr": "sum by (outcome) (rate(hashtune_recognition_decisions_total{outcome!=\"matched\",traffic=\"$traffic\"}[5m])) * 60",
           "legendFormat": "{{outcome}}"
         }
       ]

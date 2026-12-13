@@ -22,9 +22,9 @@ final class FingerprintMatcher {
 
     Decision diagnose(List<FingerprintOccurrence> sampleFingerprints, List<FingerprintMatch> storedMatches) {
         if (sampleFingerprints.isEmpty())
-            return new Decision(MatchResult.noMatch(), MatchResult.noMatch(), "empty_fingerprints", 0);
+            return new Decision(MatchResult.noMatch(), MatchResult.noMatch(), "empty_fingerprints", List.of());
         if (storedMatches.isEmpty())
-            return new Decision(MatchResult.noMatch(), MatchResult.noMatch(), "no_hash_matches", 0);
+            return new Decision(MatchResult.noMatch(), MatchResult.noMatch(), "no_hash_matches", List.of());
         Map<Long, List<Integer>> sampleOffsetsByHash = sampleFingerprints.stream()
                 .collect(Collectors.groupingBy(
                         FingerprintOccurrence::hash,
@@ -73,10 +73,22 @@ final class FingerprintMatcher {
                                 : best.confidence() < MINIMUM_CONFIDENCE
                                         ? "confidence_too_low"
                                         : "significance_too_low";
-        return new Decision(accepted, accepted.trackId() == null ? best : accepted, reason, candidates.size());
+        return new Decision(accepted, accepted.trackId() == null ? best : accepted, reason, candidates);
     }
 
-    record Decision(MatchResult match, MatchResult bestCandidate, String reason, int candidateCount) {}
+    record Decision(MatchResult match, MatchResult bestCandidate, String reason, List<MatchResult> candidates) {
+        int candidateCount() {
+            return candidates.size();
+        }
+
+        List<MatchResult> topCandidates() {
+            return candidates.stream()
+                    .sorted(Comparator.comparingDouble(MatchResult::significance)
+                            .reversed())
+                    .limit(3)
+                    .toList();
+        }
+    }
 
     private MatchResult bestTrackMatch(
             UUID trackId, Map<Long, Integer> offsetCounts, int totalMatches, int sampleFingerprintCount) {

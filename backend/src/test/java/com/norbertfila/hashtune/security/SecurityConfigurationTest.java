@@ -43,6 +43,7 @@ import org.springframework.test.web.servlet.MockMvc;
             LibraryQueryController.class,
             LibraryAdminController.class,
             IndexingJobController.class,
+            com.norbertfila.hashtune.controller.indexing.BenchmarkContextController.class,
             RecognitionController.class
         },
         properties = {
@@ -75,6 +76,21 @@ class SecurityConfigurationTest {
 
     @MockitoBean
     private AuthenticatedIdentityResolver authenticatedIdentityResolver;
+
+    @MockitoBean
+    private com.norbertfila.hashtune.service.fingerprint.BenchmarkContextService benchmarkContext;
+
+    @Test
+    void restrictsBenchmarkContextAndRecognitionToAdministrators() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/benchmark-context")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/admin/benchmark-context").with(jwt())).andExpect(status().isForbidden());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
+                                "/api/v1/admin/benchmark-recognitions")
+                        .file(new org.springframework.mock.web.MockMultipartFile(
+                                "file", "sample.wav", "audio/wav", new byte[] {1}))
+                        .with(jwt()))
+                .andExpect(status().isForbidden());
+    }
 
     @BeforeEach
     void configureJwtMode() {

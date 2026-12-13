@@ -15,7 +15,11 @@ class FingerprintRepositoryAdapterTest {
     private final SpringDataFingerprintRepository repository = mock(SpringDataFingerprintRepository.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
     private final FingerprintRepositoryAdapter adapter = new FingerprintRepositoryAdapter(
-            repository, jdbcTemplate, com.norbertfila.hashtune.telemetry.PipelineTelemetry.NOOP);
+            repository,
+            jdbcTemplate,
+            com.norbertfila.hashtune.telemetry.PipelineTelemetry.NOOP,
+            new com.norbertfila.hashtune.service.fingerprint.FingerprintProfile(
+                    new com.norbertfila.hashtune.configuration.AudioProperties()));
 
     @Test
     void batchesLargeHashLookups() {

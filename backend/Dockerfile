@@ -3,6 +3,7 @@ FROM eclipse-temurin:21-jdk AS build
 WORKDIR /workspace
 COPY backend/ ./backend/
 WORKDIR /workspace/backend
+ARG BUILD_REVISION=unknown
 RUN sh ./gradlew bootJar --no-daemon
 
 FROM eclipse-temurin:21-jre

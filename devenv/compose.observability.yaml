@@ -1,5 +1,8 @@
 services:
   backend:
+    build:
+      args:
+        BUILD_REVISION: "${BUILD_REVISION:-unknown}"
     environment:
       SPRING_PROFILES_ACTIVE: observability
     volumes:

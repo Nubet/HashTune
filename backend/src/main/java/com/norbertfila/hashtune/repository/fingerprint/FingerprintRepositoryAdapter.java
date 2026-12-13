@@ -1,6 +1,7 @@
 package com.norbertfila.hashtune.repository.fingerprint;
 
 import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
+import com.norbertfila.hashtune.service.fingerprint.FingerprintProfile;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -20,6 +21,7 @@ public class FingerprintRepositoryAdapter implements FingerprintRepository {
     private final SpringDataFingerprintRepository repository;
     private final JdbcTemplate jdbcTemplate;
     private final PipelineTelemetry telemetry;
+    private final FingerprintProfile profile;
 
     @Override
     @Transactional
@@ -40,6 +42,13 @@ public class FingerprintRepositoryAdapter implements FingerprintRepository {
                             statement.setObject(2, trackId);
                             statement.setInt(3, fingerprint.anchorOffsetMs());
                         }));
+        jdbcTemplate.update("DELETE FROM fingerprint_index_metadata WHERE track_id = ?", trackId);
+        jdbcTemplate.update(
+                "INSERT INTO fingerprint_index_metadata (track_id, profile_id, fingerprint_count, indexed_at) VALUES (?, ?, ?, ?)",
+                trackId,
+                profile.id(),
+                fingerprints.size(),
+                java.sql.Timestamp.from(java.time.Instant.now()));
         telemetry.afterCommit(() -> {
             telemetry.amount("hashtune.fingerprint.persisted", "index", fingerprints.size());
             telemetry.amount(
@@ -77,5 +86,6 @@ public class FingerprintRepositoryAdapter implements FingerprintRepository {
     @Transactional
     public void deleteByTrackId(UUID trackId) {
         repository.deleteByTrackId(trackId);
+        jdbcTemplate.update("DELETE FROM fingerprint_index_metadata WHERE track_id = ?", trackId);
     }
 }

@@ -5,11 +5,11 @@ import java.util.Comparator;
 import java.util.List;
 
 final class SpectralPeakExtractor {
-    private static final double MIN_FREQUENCY_HZ = 300;
-    private static final double MAX_FREQUENCY_HZ = 4_000;
-    private static final double MIN_AMPLITUDE_DB = -60;
-    private static final int TIME_NEIGHBOURHOOD = 10;
-    private static final int FREQUENCY_NEIGHBOURHOOD = 5;
+    static final double MIN_FREQUENCY_HZ = 300;
+    static final double MAX_FREQUENCY_HZ = 4_000;
+    static final double MIN_AMPLITUDE_DB = -60;
+    static final int TIME_NEIGHBOURHOOD = 10;
+    static final int FREQUENCY_NEIGHBOURHOOD = 5;
     private final int maxPeaksPerSecond;
 
     SpectralPeakExtractor() {

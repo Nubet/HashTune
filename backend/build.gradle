@@ -9,6 +9,14 @@ group = 'com.norbertfila'
 version = '0.0.1-SNAPSHOT'
 description = 'HashTune music recognition backend'
 
+springBoot {
+	buildInfo {
+		properties {
+			additional = ['revision': providers.environmentVariable('BUILD_REVISION').orElse('unknown').get()]
+		}
+	}
+}
+
 java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(21)

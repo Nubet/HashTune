@@ -11,12 +11,23 @@ import io.opentelemetry.api.trace.TraceState;
 import io.opentelemetry.context.Scope;
 import java.util.Map;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ExecutionTrace {
     private final OpenTelemetry telemetry;
     private final ObservationRegistry observations;
+    private boolean enabled = true;
+
+    @Autowired
+    public ExecutionTrace(
+            ObjectProvider<OpenTelemetry> telemetry, ObservationRegistry observations, Environment environment) {
+        this(telemetry.getIfAvailable(OpenTelemetry::noop), observations);
+        enabled = environment.getProperty("app.telemetry.enabled", Boolean.class, true);
+    }
 
     public ExecutionTrace(OpenTelemetry telemetry, ObservationRegistry observations) {
         this.telemetry = telemetry;
@@ -32,6 +43,10 @@ public class ExecutionTrace {
     }
 
     public void run(IndexingJob job, Runnable work) {
+        if (!enabled) {
+            work.run();
+            return;
+        }
         var builder = telemetry
                 .getTracer("hashtune")
                 .spanBuilder("hashtune.indexing.attempt")

@@ -40,6 +40,31 @@ class RecognitionServiceTest {
     private RecognitionService service;
     private final ExternalIdentity owner = new ExternalIdentity("test-issuer", "test-subject");
 
+    @Test
+    void benchmarkDoesNotPersistEvenAMatchedRecording() {
+        UUID trackId = UUID.randomUUID();
+        when(engine.recognize(any()))
+                .thenReturn(new AudioRecognitionEngine.RecognitionResult(true, trackId, 0.9, 0, 1000, 10, 10));
+        when(tracks.findById(trackId))
+                .thenReturn(java.util.Optional.of(new Track(
+                        trackId,
+                        "Track",
+                        "Artist",
+                        "Album",
+                        null,
+                        null,
+                        null,
+                        null,
+                        TrackStatus.INDEXED,
+                        Instant.now(),
+                        Instant.now())));
+        org.assertj.core.api.Assertions.assertThat(
+                        service.benchmark(owner, audioFile()).status())
+                .isEqualTo(com.norbertfila.hashtune.entity.recognition.RecognitionStatus.MATCHED);
+        org.mockito.Mockito.verify(recognitions, org.mockito.Mockito.never()).save(any());
+        verify(storage).delete(eq("temp"), startsWith("samples/"));
+    }
+
     @BeforeEach
     void setUp() {
         storageProperties.setTempBucket("temp");

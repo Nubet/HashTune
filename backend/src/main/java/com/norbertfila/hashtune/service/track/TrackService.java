@@ -218,7 +218,15 @@ public class TrackService {
                 Instant.now()));
         jobs.findByTrackId(id)
                 .filter(job -> job.status() == IndexingJobStatus.AWAITING_CONFIRMATION)
-                .ifPresent(job -> jobs.save(job.enqueue(Instant.now())));
+                .ifPresent(job -> {
+                    Instant confirmed = Instant.now();
+                    jobs.save(job.enqueue(confirmed));
+                    telemetry.afterCommit(() -> telemetry.duration(
+                            "hashtune.ingestion.confirmation.duration",
+                            "confirmed",
+                            java.time.Duration.between(job.createdAt(), confirmed)
+                                    .toNanos()));
+                });
         return updatedTrack;
     }
 

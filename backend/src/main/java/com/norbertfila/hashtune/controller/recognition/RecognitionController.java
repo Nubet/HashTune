@@ -14,6 +14,7 @@ import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,6 +32,13 @@ import org.springframework.web.multipart.MultipartFile;
 public class RecognitionController {
     private final RecognitionService service;
     private final AuthenticatedIdentityResolver identityResolver;
+
+    @PostMapping(value = "/admin/benchmark-recognitions", consumes = "multipart/form-data")
+    @PreAuthorize("hasRole('ADMIN')")
+    public RecognitionResponse benchmark(Authentication authentication, @RequestPart("file") MultipartFile file) {
+        var result = service.benchmark(owner(authentication), AudioInputMapper.from(file));
+        return RecognitionMapper.toResponse(result, result.trackId() == null ? null : service.track(result.trackId()));
+    }
 
     @PostMapping(value = "/recognitions", consumes = "multipart/form-data")
     public RecognitionResponse recognize(

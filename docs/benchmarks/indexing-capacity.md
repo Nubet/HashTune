@@ -1,0 +1,109 @@
+﻿# Indexing capacity test
+
+## Purpose
+
+Measure new tracks completed in 3600 seconds and the CPU, memory, and disk space
+used by serial import. Each upload starts after the previous indexing job ends.
+
+Count completions observed inside the window separately from the last job that
+finishes after it. Exclude duplicates from new-track counts. Keep failed attempts.
+This test measures the full import process, including upload, validation, polling,
+and indexing.
+
+## Baseline settings
+
+| Setting | Value |
+| --- | --- |
+| Initial data | Empty PostgreSQL and MinIO volumes in a dedicated Docker project |
+| Input | AAC/M4A files, sorted and shuffled with seed 813 |
+| Profiles | observability, benchmark |
+| Indexing pool | 1 worker |
+| JVM heap / container limit | 1 GiB / 2 GiB |
+| Audio retention | Enabled |
+| Pipeline logs / trace sampling | DEBUG / 100% |
+| Other requests | None |
+
+JVM startup and migrations finish before measurement. There is no audio warm-up.
+CallerRunsPolicy can also execute a job in the scheduler. Serial submission avoids
+multiple active jobs during this test.
+
+## Procedure
+
+1. Build the backend. Copy the JAR to a fixed test path before starting Docker.
+   Do not replace a JAR mounted in a running JVM.
+2. Start a dedicated stack from devenv/compose.yaml and
+   devenv/compose.observability.yaml. Set the values above. Use separate ports,
+   container names, and volumes.
+3. Create an admin JWT valid for the test window and the final job.
+4. Create a local manifest. Use the same manifest for later comparisons.
+
+~~~powershell
+python tools/indexing_capacity.py prepare --root "E:/Music/AAC256" --seed 813 --output "$env:TEMP/hashtune-capacity/manifest.json"
+~~~
+
+5. Run a short smoke test on empty test volumes. Check fingerprint counts against
+   the database. Reset only these test volumes before the hourly test.
+6. Start the hourly test. The example uses ht-capacity-api, ht-capacity-db, and
+   ht-capacity-store.
+
+~~~powershell
+python tools/indexing_capacity.py run --manifest "$env:TEMP/hashtune-capacity/manifest.json" --output "$env:TEMP/hashtune-capacity/artifacts/baseline-3600" --report "docs/benchmarks/results/baseline-3600.md" --token-file "$env:TEMP/hashtune-capacity/token" --seconds 3600
+~~~
+
+Use --backend, --db, --api, and --storage for other service names or ports.
+Use a new output directory for each run. The default host disk reserve is 15 GiB.
+Check the Docker data disk separately. The host reserve does not measure free
+space inside the Docker VM.
+
+7. Check summary.json after the run. Confirm that actual fingerprint rows equal
+   the metadata total. Report interruptions and failures. Do not extrapolate a
+   short run into an hourly result.
+
+## Output
+
+| File | Contents |
+| --- | --- |
+| run.json | Commit, manifest and JAR hashes, image ID, Docker version, JVM, algorithm profile, and container settings |
+| admitted.jsonl | File checksum, track ID, and job ID recorded before polling |
+| tracks.jsonl | Import result, indexing result, and observed completion time for each finished job |
+| samples.jsonl | Queue counts, fingerprints, disk sizes, backend CPU, and memory |
+| summary.json | Window count, count including the final job, failures, and before/after measurements |
+| logs/ | Backend logs, including rotated files |
+| Markdown report | Aggregate results for version control |
+
+Samples are taken between tracks, about every 30 seconds. Long tracks can extend
+this interval. Sampling adds overhead to the measurement. Backend CPU includes
+FFmpeg, but excludes PostgreSQL and MinIO. Memory samples can miss short peaks.
+
+A local JAR can report revision=unknown. Keep its SHA-256 and source commit.
+Do not use unknown as a version identifier.
+
+## Disk measurements
+
+| Measurement | Scope |
+| --- | --- |
+| pg_table_size | Fingerprint table and auxiliary storage |
+| pg_indexes_size | Fingerprint indexes |
+| pg_database_size | Entire application database |
+| PostgreSQL volume allocation | Database files, WAL, and other PostgreSQL data |
+| WAL bytes | Current reusable allocation, not cumulative writes |
+| MinIO allocation | Retained audio, artwork, and object metadata |
+| Backend log allocation | Cost of detailed pipeline logging |
+
+These measurements overlap. Do not add them together. They exclude Docker VM
+disk-image allocation and the full storage cost of Prometheus, Loki, and Tempo.
+Memory change is not memory allocated per track.
+
+## Compare runs
+
+Keep the manifest, file checksums, hardware, JVM, heap, worker settings, retention,
+logging, sampling, and initial database state equivalent. Record any differences.
+
+Compare window completions, indexed audio duration, fingerprints, failures, and
+disk growth. Divide growth by completed tracks or fingerprints for unit costs.
+A faster run consumes a longer manifest prefix. Also compare the shared prefix
+and track durations. Repeat runs before interpreting small differences.
+
+Throughput alone does not measure recognition accuracy. Commit aggregate reports
+under results/. Keep tokens, audio, local paths, manifests, and raw logs outside
+version control.

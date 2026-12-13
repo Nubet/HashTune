@@ -19,12 +19,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.MDC;
 
 class ExecutionTraceTest {
-    @Test
-    void createsIndependentLinkedTraceAndRestoresWorkerContextAfterFailure() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void createsIndependentLinkedTraceAndRestoresWorkerContextAfterFailure(boolean fatal) {
         List<ReadableSpan> finished = new ArrayList<>();
         SpanProcessor processor = new SpanProcessor() {
             @Override
@@ -77,9 +79,10 @@ class ExecutionTraceTest {
                                     .isEqualTo(job.executionId().toString());
                             assertThat(Span.current().getSpanContext().getTraceId())
                                     .isNotEqualTo(traceId);
+                            if (fatal) throw new OutOfMemoryError("simulated failure");
                             throw new IllegalStateException("test failure");
                         }))
-                        .isInstanceOf(IllegalStateException.class);
+                        .isInstanceOf(fatal ? OutOfMemoryError.class : IllegalStateException.class);
                 assertThat(Span.current().getSpanContext().getTraceId()).isEqualTo(traceId);
             } finally {
                 assertThat(MDC.get("existing")).isEqualTo("preserved");

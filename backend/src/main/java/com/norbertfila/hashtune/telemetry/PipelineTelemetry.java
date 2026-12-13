@@ -67,7 +67,7 @@ public class PipelineTelemetry {
                 .start();
         try (Observation.Scope ignored = observation.openScope()) {
             return work.run();
-        } catch (Exception failure) {
+        } catch (Exception | Error failure) {
             outcome = "error";
             error = TelemetryErrorClassifier.errorCode(failure);
             observation.error(failure);

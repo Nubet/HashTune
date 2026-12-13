@@ -14,6 +14,7 @@ import org.rocksdb.DBOptions;
 import org.rocksdb.ReadOptions;
 import org.rocksdb.RocksDB;
 import org.rocksdb.RocksDBException;
+import org.rocksdb.Statistics;
 import org.rocksdb.WriteBatch;
 import org.rocksdb.WriteOptions;
 
@@ -33,7 +34,12 @@ final class RocksDbStore implements AutoCloseable {
     final ColumnFamilyHandle tracks;
 
     RocksDbStore(Path directory, String profile, boolean create) {
+        this(directory, profile, create, null);
+    }
+
+    RocksDbStore(Path directory, String profile, boolean create, Statistics statistics) {
         try {
+            if (statistics != null) options.setStatistics(statistics);
             if (create) java.nio.file.Files.createDirectories(directory);
             options.setCreateIfMissing(create)
                     .setCreateMissingColumnFamilies(create)

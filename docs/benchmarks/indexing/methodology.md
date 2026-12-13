@@ -10,6 +10,8 @@ finishes after it. Exclude duplicates from new-track counts. Keep failed attempt
 This test measures the full import process, including upload, validation, polling,
 and indexing.
 
+See the [first baseline](results/2026-12-13-baseline.md) for a complete example.
+
 ## Baseline settings
 
 | Setting | Value |
@@ -33,9 +35,6 @@ Record the host OS, CPU, RAM, source disk type, Docker runtime and resource
 limits, JVM, FFmpeg, database, and storage versions for each baseline. Record the
 input root, candidate count and bytes, manifest hash, selection rule, and any
 codec or duration checks. State whether other workloads share the machine.
-The [2026-12-13 environment snapshot](results/2026-12-13-environment.md) contains
-the measured Windows host and local music-library details for the first run.
-
 The runner needs Python with requests, Docker CLI access, an authenticated API,
 and access to the source files. Run it on the same host as the source directory.
 Keep the manifest and original files unchanged for later comparisons.
@@ -45,20 +44,27 @@ Keep the manifest and original files unchanged for later comparisons.
 2. Start a dedicated stack from devenv/compose.yaml and
    devenv/compose.observability.yaml. Set the values above. Use separate ports,
    container names, and volumes.
-3. Create an admin JWT valid for the test window and the final job.
-4. Create a local manifest. Use the same manifest for later comparisons.
+3. Create an admin JWT valid through the final job. Save it as plain text in
+   `$env:TEMP/hashtune-capacity/token`. Create the parent directory first.
+4. Create the manifest once. Reuse it for comparisons. Run these PowerShell commands from the repository root.
 
 ~~~powershell
-python tools/indexing_capacity.py prepare --root "E:/Music/AAC256" --seed 813 --output "$env:TEMP/hashtune-capacity/manifest.json"
+python tools/benchmarks/indexing_capacity.py prepare --root "E:/Music/AAC256" --seed 813 --output "$env:TEMP/hashtune-capacity/manifest.json"
 ~~~
 
-5. Run a short smoke test on empty test volumes. Check fingerprint counts against
+5. Run the command below with `--seconds 8` on empty test volumes. Check fingerprint counts against
    the database. Reset only these test volumes before the hourly test.
-6. Start the hourly test. The example uses ht-capacity-api, ht-capacity-db, and
+6. Run the full block again with `--seconds 3600`. The example uses ht-capacity-api, ht-capacity-db, and
    ht-capacity-store.
 
 ~~~powershell
-python tools/indexing_capacity.py run --manifest "$env:TEMP/hashtune-capacity/manifest.json" --output "$env:TEMP/hashtune-capacity/artifacts/baseline-3600" --report "docs/benchmarks/results/baseline-3600.md" --token-file "$env:TEMP/hashtune-capacity/token" --seconds 3600
+$work = "$env:TEMP/hashtune-capacity"
+$run = Get-Date -Format "yyyyMMdd-HHmmss"
+python tools/benchmarks/indexing_capacity.py run `
+  --manifest "$work/manifest.json" `
+  --output "$work/artifacts/$run" `
+  --token-file "$work/token" `
+  --seconds 3600
 ~~~
 
 Use --backend, --db, --api, and --storage for other service names or ports.
@@ -80,7 +86,6 @@ space inside the Docker VM.
 | samples.jsonl | Queue counts, fingerprints, disk sizes, backend CPU, and memory |
 | summary.json | Window count, count including the final job, failures, and before/after measurements |
 | logs/ | Backend logs, including rotated files |
-| Markdown report | Aggregate results for version control |
 
 Samples are taken between tracks, about every 30 seconds. Long tracks can extend
 this interval. Sampling adds overhead to the measurement. Backend CPU includes
@@ -115,6 +120,13 @@ disk growth. Divide growth by completed tracks or fingerprints for unit costs.
 A faster run consumes a longer manifest prefix. Also compare the shared prefix
 and track durations. Repeat runs before interpreting small differences.
 
-Throughput alone does not measure recognition accuracy. Commit aggregate reports
-under results/. Keep tokens, audio, local paths, manifests, and raw logs outside
-version control.
+## Publish a result
+
+Write a separate report in `results/YYYY-MM-DD-description.md`. Include the
+objective, environment, dataset, procedure, results, findings, and limitations.
+Record the backend revision, JAR hash, and manifest hash. For a follow-up run,
+link the baseline and show absolute and percentage changes for comparable metrics.
+Report recognition accuracy separately.
+
+The runner writes local artifacts only. Keep audio, manifests, credentials,
+per-track records, and logs outside Git.

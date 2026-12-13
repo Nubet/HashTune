@@ -41,3 +41,31 @@ groups:
         annotations:
           summary: Indexing jobs repeatedly require timeout recovery
           description: Check process restarts, worker saturation and tasks exceeding the processing timeout.
+      - alert: HashTuneRecognitionErrors
+        expr: sum(increase(hashtune_recognition_requests_total{traffic="application",outcome="error"}[10m])) >= 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Five or more application recognition errors in ten minutes
+      - alert: HashTuneRecognitionSlow
+        expr: (histogram_quantile(0.95, sum by (le) (rate(hashtune_recognition_duration_seconds_bucket{traffic="application"}[10m]))) > 5) and (sum(increase(hashtune_recognition_duration_seconds_count{traffic="application"}[10m])) >= 20)
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Recognition P95 exceeds five seconds
+      - alert: HashTuneStorageErrors
+        expr: sum(increase(hashtune_pipeline_stage_duration_seconds_count{operation="storage",outcome="error",traffic="application"}[5m])) >= 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Repeated storage failures
+      - alert: HashTunePoolSaturated
+        expr: hikaricp_connections_active / hikaricp_connections_max > 0.9
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Database connection pool above 90 percent

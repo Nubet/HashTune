@@ -26,6 +26,15 @@ public class PipelineTelemetry {
     private final MeterRegistry meters;
     private final ObservationRegistry observations;
 
+    @jakarta.annotation.PostConstruct
+    void initializeCounters() {
+        for (String outcome : new String[] {"completed", "retry", "failed"})
+            meters.counter("hashtune.indexing.attempts", "operation", "index", "outcome", outcome);
+        for (String outcome : new String[] {"completed", "failed"})
+            meters.counter("hashtune.indexing.executions", "operation", "index", "outcome", outcome);
+        meters.counter("hashtune.indexing.recovered", "operation", "index", "outcome", "recovered");
+    }
+
     public LongTaskTimer.Sample active(String operation) {
         return meters.more()
                 .longTaskTimer("hashtune.pipeline.active", "operation", operation)

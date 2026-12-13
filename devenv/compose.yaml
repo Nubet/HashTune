@@ -9,7 +9,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      minio:
+      rustfs:
         condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://localhost:8080/actuator/health/liveness || exit 1"]
@@ -22,9 +22,10 @@ services:
       DATABASE_URL: jdbc:postgresql://postgres:5432/hashtune
       DATABASE_USERNAME: hashtune
       DATABASE_PASSWORD: hashtune
-      S3_ENDPOINT: http://minio:9000
+      S3_ENDPOINT: http://rustfs:9000
       S3_ACCESS_KEY: hashtune
       S3_SECRET_KEY: hashtune-secret
+      RETAIN_LIBRARY_AUDIO: "false"
       AUDIO_ENGINE: spectral
       FFMPEG_BINARY: ffmpeg
       INDEXING_WORKER_ENABLED: "true"
@@ -56,19 +57,19 @@ services:
     volumes:
       - hashtune-postgres:/var/lib/postgresql/data
 
-  minio:
-    image: minio/minio:latest
-    container_name: hashtune-minio
-    command: server /data --console-address ":9001"
+  rustfs:
+    image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    container_name: hashtune-rustfs
     environment:
-      MINIO_ROOT_USER: hashtune
-      MINIO_ROOT_PASSWORD: hashtune-secret
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: hashtune
+      RUSTFS_SECRET_KEY: hashtune-secret
     ports:
       - "9000:9000"
       - "9001:9001"
     volumes:
-      - hashtune-minio:/data
+      - hashtune-rustfs:/data
 
 volumes:
   hashtune-postgres:
-  hashtune-minio:
+  hashtune-rustfs:

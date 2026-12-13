@@ -29,6 +29,17 @@ multiple active jobs during this test.
 
 ## Procedure
 
+Record the host OS, CPU, RAM, source disk type, Docker runtime and resource
+limits, JVM, FFmpeg, database, and storage versions for each baseline. Record the
+input root, candidate count and bytes, manifest hash, selection rule, and any
+codec or duration checks. State whether other workloads share the machine.
+The [2026-12-13 environment snapshot](results/2026-12-13-environment.md) contains
+the measured Windows host and local music-library details for the first run.
+
+The runner needs Python with requests, Docker CLI access, an authenticated API,
+and access to the source files. Run it on the same host as the source directory.
+Keep the manifest and original files unchanged for later comparisons.
+
 1. Build the backend. Copy the JAR to a fixed test path before starting Docker.
    Do not replace a JAR mounted in a running JVM.
 2. Start a dedicated stack from devenv/compose.yaml and

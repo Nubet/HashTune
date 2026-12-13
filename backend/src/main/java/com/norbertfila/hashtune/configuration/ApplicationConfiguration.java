@@ -69,10 +69,11 @@ public class ApplicationConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    Executor indexingExecutor() {
+    Executor indexingExecutor(@Value("${app.indexing.workers:4}") int workers) {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(4);
-        executor.setMaxPoolSize(4);
+        if (workers < 1) throw new IllegalArgumentException("app.indexing.workers must be positive");
+        executor.setCorePoolSize(workers);
+        executor.setMaxPoolSize(workers);
         executor.setQueueCapacity(0);
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.setThreadNamePrefix("indexing-");

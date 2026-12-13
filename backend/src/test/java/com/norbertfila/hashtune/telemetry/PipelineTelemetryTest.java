@@ -53,6 +53,24 @@ class PipelineTelemetryTest {
     }
 
     @Test
+    void fatalStageFailureIsNeverReportedAsSuccess() {
+        var failure = new OutOfMemoryError("simulated failure");
+        assertThatThrownBy(() -> telemetry.measure("index", "fft", () -> {
+                    throw failure;
+                }))
+                .isSameAs(failure);
+        assertThat(meters.get("hashtune.pipeline.stage.duration")
+                        .tag("outcome", "error")
+                        .timer()
+                        .count())
+                .isEqualTo(1);
+        assertThat(meters.find("hashtune.pipeline.stage.duration")
+                        .tag("outcome", "success")
+                        .timer())
+                .isNull();
+    }
+
+    @Test
     void doesNotReportAcceptedUploadOrPersistedRowsOnRollback() {
         TransactionSynchronizationManager.initSynchronization();
         try {

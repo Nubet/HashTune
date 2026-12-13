@@ -5,6 +5,7 @@ import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.util.List;
 
+@lombok.extern.slf4j.Slf4j
 public final class SpectralFingerprinting {
     private final AudioPreprocessor preprocessor = new AudioPreprocessor();
     private final SpectrumAnalyzer spectrumAnalyzer = new SpectrumAnalyzer();
@@ -55,6 +56,13 @@ public final class SpectralFingerprinting {
             telemetry.amount(
                     "hashtune.fingerprint.realtime.ratio", operation, (System.nanoTime() - started) / 1e9 / seconds);
         }
+        log.atDebug()
+                .addKeyValue("event", "fingerprint.generated")
+                .addKeyValue("operation", operation)
+                .addKeyValue("peak_count", peaks.size())
+                .addKeyValue("fingerprint_count", result.size())
+                .addKeyValue("audio_duration_seconds", seconds)
+                .log("Fingerprint generation finished");
         if (result.isEmpty()) telemetry.count("hashtune.fingerprint.empty", operation, "empty");
         return new Analysis(result, peaks.size());
     }

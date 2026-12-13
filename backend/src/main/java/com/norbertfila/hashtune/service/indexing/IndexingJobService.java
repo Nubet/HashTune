@@ -108,7 +108,7 @@ public class IndexingJobService {
             outcome = "completed";
             telemetry.count("hashtune.indexing.attempts", "index", outcome);
             recordExecution(job, outcome);
-            IndexingTelemetry.event("indexing.completed", job, null);
+            IndexingTelemetry.completed(job, result.durationMs(), result.fingerprintCount(), start);
             if (!storageProperties.isRetainLibraryAudio() && track.audioObjectKey() != null) {
                 try {
                     storage.delete(storageProperties.getAudioBucket(), track.audioObjectKey());

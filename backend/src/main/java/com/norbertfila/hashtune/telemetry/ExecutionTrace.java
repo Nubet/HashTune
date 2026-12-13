@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
+@lombok.extern.slf4j.Slf4j
 @Component
 public class ExecutionTrace {
     private final OpenTelemetry telemetry;
@@ -76,7 +77,11 @@ public class ExecutionTrace {
             MDC.put("execution_id", job.executionId().toString());
             MDC.put("attempt", Integer.toString(job.attempts()));
             work.run();
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
+            log.atError()
+                    .addKeyValue("event", "indexing.aborted")
+                    .setCause(failure)
+                    .log("Indexing execution aborted before lifecycle completion");
             span.recordException(failure);
             span.setStatus(io.opentelemetry.api.trace.StatusCode.ERROR);
             throw failure;

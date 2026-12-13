@@ -1,0 +1,108 @@
+{
+  "uid": "hashtune-debug",
+  "title": "HashTune ? Debug Explorer",
+  "schemaVersion": 41,
+  "tags": [
+    "hashtune"
+  ],
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Execution timeline ? open TraceID in a log entry for Tempo",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "datasource": {
+        "uid": "loki",
+        "type": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"hashtune-backend\"} | json | traceId =~ \".*${traceId:regex}.*\" | recognition_id =~ \".*${recognition_id:regex}.*\" | track_id =~ \".*${track_id:regex}.*\" | job_id =~ \".*${job_id:regex}.*\" | execution_id =~ \".*${execution_id:regex}.*\" | ingestion_id =~ \".*${ingestion_id:regex}.*\"",
+          "legendFormat": ""
+        }
+      ],
+      "options": {
+        "sortOrder": "Ascending",
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true
+      },
+      "description": "Paste one ID. Filters combine with AND. Clear filters to follow a linked trace. Async indexing has its own trace per attempt."
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "textbox",
+        "name": "traceId",
+        "label": "trace_id",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "type": "textbox",
+        "name": "recognition_id",
+        "label": "recognition_id",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "type": "textbox",
+        "name": "track_id",
+        "label": "track_id",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "type": "textbox",
+        "name": "job_id",
+        "label": "job_id",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "type": "textbox",
+        "name": "execution_id",
+        "label": "execution_id",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "type": "textbox",
+        "name": "ingestion_id",
+        "label": "ingestion_id",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  }
+}

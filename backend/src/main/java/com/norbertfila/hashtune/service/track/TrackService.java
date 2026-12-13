@@ -21,6 +21,7 @@ import com.norbertfila.hashtune.service.metadata.CoverArtProvider;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
 import com.norbertfila.hashtune.service.validation.AudioUploadValidator;
 import com.norbertfila.hashtune.service.validation.BoundedInputStream;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -60,8 +61,8 @@ public class TrackService {
                 file == null ? 0 : file.size(),
                 () -> {
                     validate(file);
-                    String checksum = telemetry.measure("ingestion", "checksum", () -> checksum(file));
-                    telemetry.measure("ingestion", "deduplication", () -> {
+                    String checksum = telemetry.measure("ingestion", PipelineStage.CHECKSUM, () -> checksum(file));
+                    telemetry.measure("ingestion", PipelineStage.DEDUPLICATION, () -> {
                         ensureNew(checksum);
                         return null;
                     });
@@ -82,10 +83,10 @@ public class TrackService {
 
     private ImportResult processImport(AudioInput file, TrackOrigin origin, String relativePath) {
         validate(file);
-        String checksum = telemetry.measure("ingestion", "checksum", () -> checksum(file));
+        String checksum = telemetry.measure("ingestion", PipelineStage.CHECKSUM, () -> checksum(file));
         Track existing = telemetry.measure(
                 "ingestion",
-                "deduplication",
+                PipelineStage.DEDUPLICATION,
                 () -> tracks.findByChecksum(checksum).orElse(null));
         if (existing != null) {
             return new ImportResult(
@@ -130,7 +131,7 @@ public class TrackService {
             Instant now = Instant.now();
             Track track = telemetry.measure(
                     "ingestion",
-                    "track_save",
+                    PipelineStage.TRACK_SAVE,
                     () -> tracks.save(new Track(
                             id,
                             title,
@@ -157,7 +158,7 @@ public class TrackService {
                             now)));
             IndexingJob job = telemetry.measure(
                     "ingestion",
-                    "job_save",
+                    PipelineStage.JOB_SAVE,
                     () -> jobs.save(new IndexingJob(
                             UUID.randomUUID(), track.id(), initialJobStatus, 0, 0, null, null, now, null, null)));
             return new UploadResult(track, job);
@@ -348,7 +349,7 @@ public class TrackService {
     }
 
     private void validate(AudioInput file) {
-        telemetry.measure("ingestion", "validation", () -> {
+        telemetry.measure("ingestion", PipelineStage.VALIDATION, () -> {
             audioUploadValidator.validate(file);
             return null;
         });

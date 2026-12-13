@@ -1,6 +1,7 @@
 package com.norbertfila.hashtune.service.storage;
 
 import com.norbertfila.hashtune.exceptions.storage.StorageException;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import io.minio.BucketExistsArgs;
 import io.minio.GetObjectArgs;
@@ -23,7 +24,8 @@ public class MinioStorageAdapter implements ObjectStoragePort {
 
     @Override
     public String put(String bucket, String objectKey, InputStream content, long size, String contentType) {
-        return telemetry.measure("storage", "put", () -> putObject(bucket, objectKey, content, size, contentType));
+        return telemetry.measure(
+                "storage", PipelineStage.PUT, () -> putObject(bucket, objectKey, content, size, contentType));
     }
 
     private String putObject(String bucket, String objectKey, InputStream content, long size, String contentType) {
@@ -41,7 +43,7 @@ public class MinioStorageAdapter implements ObjectStoragePort {
 
     @Override
     public InputStream get(String bucket, String objectKey) {
-        return telemetry.measure("storage", "open", () -> openObject(bucket, objectKey));
+        return telemetry.measure("storage", PipelineStage.OPEN, () -> openObject(bucket, objectKey));
     }
 
     private InputStream openObject(String bucket, String objectKey) {
@@ -55,7 +57,7 @@ public class MinioStorageAdapter implements ObjectStoragePort {
 
     @Override
     public void delete(String bucket, String objectKey) {
-        telemetry.measure("storage", "delete", () -> {
+        telemetry.measure("storage", PipelineStage.DELETE, () -> {
             deleteObject(bucket, objectKey);
             return null;
         });

@@ -12,6 +12,7 @@ import com.norbertfila.hashtune.repository.indexing.IndexingJobRepository;
 import com.norbertfila.hashtune.repository.track.TrackRepository;
 import com.norbertfila.hashtune.service.metadata.CoverArtProvider;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.IOException;
 import java.io.InputStream;
@@ -82,7 +83,7 @@ public class MtgJamendoSeeder implements ApplicationRunner {
     }
 
     private String importRow(Map<String, String> row, Path audio) throws IOException {
-        String checksum = telemetry.measure("seed", "checksum", () -> sha256(audio));
+        String checksum = telemetry.measure("seed", PipelineStage.CHECKSUM, () -> sha256(audio));
         Optional<Track> existing = tracks.findByChecksum(checksum);
         if (existing.isPresent()) {
             Track existingTrack = markAsMtgJamendo(existing.get());

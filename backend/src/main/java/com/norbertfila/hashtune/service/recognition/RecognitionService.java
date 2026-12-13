@@ -17,6 +17,7 @@ import com.norbertfila.hashtune.service.audio.AudioInput;
 import com.norbertfila.hashtune.service.fingerprint.AudioRecognitionEngine;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
 import com.norbertfila.hashtune.service.validation.AudioUploadValidator;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.IOException;
 import java.io.InputStream;
@@ -93,7 +94,7 @@ public class RecognitionService {
     }
 
     private Recognition processAudio(ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode) {
-        telemetry.measure("recognize", "validation", () -> {
+        telemetry.measure("recognize", PipelineStage.VALIDATION, () -> {
             audioUploadValidator.validate(file);
             return null;
         });

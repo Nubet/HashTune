@@ -1,6 +1,7 @@
 package com.norbertfila.hashtune.service.metadata;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.net.URI;
 import java.util.List;
@@ -37,7 +38,7 @@ public class DeezerCoverArtAdapter implements CoverArtProvider {
         try {
             DeezerSearchResponse response = telemetry.measure(
                     "ingestion",
-                    "cover_lookup",
+                    PipelineStage.COVER_LOOKUP,
                     () -> deezerClient.get().uri(uri).retrieve().body(DeezerSearchResponse.class));
             Optional<String> result = response == null
                     ? Optional.empty()

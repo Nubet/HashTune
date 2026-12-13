@@ -15,7 +15,7 @@ public final class IndexingTelemetry {
                 .addKeyValue("execution_id", job.executionId())
                 .addKeyValue("attempt", job.attempts())
                 .addKeyValue("next_attempt_at", job.nextAttemptAt());
-        if (failure != null) builder.setCause(failure);
+        if (failure != null) builder.addKeyValue("error_code", job.errorCode()).setCause(failure);
         builder.log("Indexing lifecycle");
     }
 }

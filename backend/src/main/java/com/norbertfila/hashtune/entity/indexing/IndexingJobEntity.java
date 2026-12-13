@@ -40,6 +40,17 @@ public class IndexingJobEntity {
     private Instant queuedAt;
     private String sourceTraceparent;
 
+    public void recover(Instant now) {
+        status = IndexingJobStatus.PENDING;
+        progress = 0;
+        startedAt = null;
+        finishedAt = null;
+        nextAttemptAt = now;
+        queuedAt = now;
+        errorCode = "INDEXING_RECOVERED";
+        errorMessage = "Recovered after the indexing worker timed out";
+    }
+
     public void start(Instant now) {
         status = IndexingJobStatus.PROCESSING;
         progress = 10;

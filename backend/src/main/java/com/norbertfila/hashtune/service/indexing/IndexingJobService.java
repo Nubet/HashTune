@@ -52,7 +52,9 @@ public class IndexingJobService {
         }
         Track track = getTrack(job.trackId());
         tracks.save(track.withStatus(TrackStatus.UPLOADED));
-        return jobs.save(job.restart(Instant.now()));
+        var restarted = jobs.save(job.restart(Instant.now()));
+        telemetry.afterCommit(() -> IndexingTelemetry.event("indexing.restarted", restarted, null));
+        return restarted;
     }
 
     public IndexingJob get(UUID id) {
@@ -69,7 +71,7 @@ public class IndexingJobService {
                 jobs.recoverStaleProcessing(now.minusMillis(indexingProperties.getStaleProcessingTimeoutMs()), now);
         if (recovered > 0)
             log.atWarn()
-                    .addKeyValue("event", "indexing.recovered")
+                    .addKeyValue("event", "indexing.recovery_summary")
                     .addKeyValue("count", recovered)
                     .log("Recovered timed-out indexing jobs");
         for (int i = 0; i < recovered; i++) telemetry.count("hashtune.indexing.recovered", "index", "recovered");

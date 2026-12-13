@@ -203,6 +203,12 @@ def demo(root):
     return root
 
 
+@dataclass
+class RecordingResult:
+    run: Path
+    count: int
+
+
 def record(output, track, cover, expected_id, device, timing, stop, update):
     import sounddevice as sd
 
@@ -221,9 +227,7 @@ def record(output, track, cover, expected_id, device, timing, stop, update):
             overruns += int(overflow)
     update("Splitting recording…")
     count = export_recording(capture, track, cover, expected_id, info["name"], timing, frames * 1000 // rate, overruns)
-    if not count:
-        return f"Recording too short for a full clip. Saved to: {capture}"
-    return f"Clips saved: {count} · {run}"
+    return RecordingResult(run, count)
 
 
 def export_recording(capture, track, cover, expected_id, device, timing, duration, overruns):

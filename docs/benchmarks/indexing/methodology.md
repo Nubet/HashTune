@@ -11,6 +11,10 @@ This test measures the full import process, including upload, validation, pollin
 and indexing.
 
 See the [first baseline](results/2026-12-13-baseline.md) for a complete example.
+The historical import used MinIO. The current procedure uses RustFS.
+Record this change when reporting end-to-end throughput. For comparisons
+of fingerprint storage alone, keep object storage and audio retention fixed.
+Use the [paired HTTP protocol](../recognition/paired.md) for recognition.
 
 ## Baseline settings
 

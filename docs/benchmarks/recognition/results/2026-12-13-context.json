@@ -1,0 +1,54 @@
+{
+  "revision": "unknown",
+  "engine": "spectral",
+  "profileId": "6c5fe55ae9937906f04eb7f7d22ada3959199695ad7d9731641c138ff27649e8",
+  "fingerprinting": {
+    "timeNeighbourhood": 10,
+    "timeDeltaBits": 10,
+    "frequencyBits": 10,
+    "fanOut": 10,
+    "fftWindow": 2048,
+    "frameHop": 512,
+    "amplitudeThresholdDb": -60.0,
+    "frequencyNeighbourhood": 5,
+    "maxFrequency": 4000.0,
+    "maxPeaksPerSecond": 20,
+    "timeBucketMs": 23,
+    "targetMinMs": 23,
+    "minFrequency": 300.0,
+    "targetMaxMs": 4644,
+    "algorithm": "spectral-v1",
+    "sampleRate": 22050,
+    "channels": 1
+  },
+  "matching": {
+    "minimumConfidence": 0.02,
+    "offsetBinCount": 850.0,
+    "offsetBucketMs": 50,
+    "algorithm": "offset-cluster-v1",
+    "minimumSignificance": 3.0,
+    "minimumCluster": 8
+  },
+  "catalogId": "f9541747ccc4e9870caa86a68867e6805f98c7d2067cda69afde965583538645",
+  "indexId": "85a01943e48c379ef0e3ebd769586fe2f032dcfff666c32759dbcb27a35ecb5b",
+  "indexedTracks": 1335,
+  "fingerprintRows": 59466816,
+  "indexProfiles": {
+    "6c5fe55ae9937906f04eb7f7d22ada3959199695ad7d9731641c138ff27649e8": 1335
+  },
+  "busyJobs": 0,
+  "runtime": {
+    "processors": 16,
+    "os": "Linux",
+    "ffmpeg": "ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025 the FFmpeg developers",
+    "maxHeapBytes": 1073741824,
+    "java": "21.0.12.1",
+    "architecture": "amd64"
+  },
+  "telemetryEnabled": true,
+  "dataset_id": "335708cda0153408ed0989a930df51b104bb2054966920ba3566912489cb08e9",
+  "measurement": "2026-12-13 HTTP pilot",
+  "storage": "postgres",
+  "postgres": "17.12",
+  "replay_revision": "fdb4aab8bc8b14668f4560e5169a3a56b810f320"
+}

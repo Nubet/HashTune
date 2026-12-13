@@ -1,5 +1,9 @@
 # Music recognition benchmark
 
+For architecture comparisons use the [paired HTTP protocol](paired.md).
+This page describes the single-run diagnostic tool. Its comparison mode
+requires identical server runtime fields, including the storage mode.
+
 Measure how often HashTune returns the right artist and song, and how long a
 request takes. The [runner](../../../tools/benchmarks/recognition.py) sends
 one WAV per request and scores only the top result. See the [pilot report](results/2026-12-13-presets.md)
@@ -25,8 +29,9 @@ Use PowerShell from the repository root and Python 3.10 or later.
 
 ## 2. Choose the input
 
-**Repeat the pilot.** Reuse the seven folders under `reports/local-presets-42`
-on the original machine. Preserve the WAV files, manifests and catalog snapshot.
+**Repeat the pilot.** Reuse the seven preset folders from the
+[private input archive](paired.md#preserve-and-restore-inputs).
+Preserve the WAV files, manifests and catalog snapshot.
 The [clip list](results/2026-12-13-clips.csv) contains hashes and measurements.
 It contains no audio. A seed alone cannot restore a changed library.
 

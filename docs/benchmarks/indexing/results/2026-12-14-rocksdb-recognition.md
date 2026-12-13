@@ -8,6 +8,11 @@ The [single-track test](2026-12-13-rocksdb-mutations.md) showed that a small cha
 
 ## Recognition
 
+See [all 160 engine calls](../../recognition/results/2026-12-14-engine.csv).
+The input offset is in `offset_ms`. The returned position is in `offset`
+in milliseconds. The reconstructed WAV checksums were added during archival.
+This historical run used a different cache reset from the [HTTP protocol](../../recognition/paired.md).
+
 We copied 59,466,816 occurrences for 1,335 tracks into a disposable PostgreSQL 17 container and built RocksDB from the same rows. We selected 40 different AAC files by matching their SHA-256 checksums to catalog entries. FFmpeg extracted five seconds of mono WAV at 22,050 Hz from each file, starting at 15, 22, 29, 36 or 43 seconds.
 
 The timer covers the Java recognition engine from local audio read through decoding, fingerprint extraction, lookup and scoring. HTTP, remote storage, database startup and cache reset are outside the timer. Lookup includes the original PostgreSQL Spring Data query, entity mapping and local Docker connection, or the embedded RocksDB read and decoding. This compares the two application paths on this machine.
@@ -25,7 +30,10 @@ RocksDB finished first in all 80 paired calls. The median engine call was 2.36 t
 
 All four results per clip were equal, including confidence, offset and hit counts. Both engines returned 36 exact source IDs. Three clips selected another Modern Talking release or version of the same song (Brother Louie, One In a Million, Don't Take Away My Heart). The catalog has no ISRC for these pairs. We cannot assume identical recordings. Neither engine matched the Cornfield Chase sample by Hans Zimmer. This is a parity check on clean clips. It does not measure microphone noise, false positives on unknown songs or accuracy on the whole catalog.
 
-## Insert batches
+## Prototype measurements for insert batches
+
+The [batch counters](2026-12-14-batches.csv) include a production control
+at width one. The other widths and the digest shortcut ran only in tests.
 
 We removed 100 tracks selected by md5(track_id) order, compacted the copy and restored the same 4,408,076 occurrences in each run. Each variant started at 247.7 MiB. The production method handles one track. The test prototype combines new postings by hash and commits once per group. It only supports adding tracks with no live postings. This test combines fewer sync calls and fewer list rewrites, so it cannot isolate their individual effects.
 
@@ -40,13 +48,17 @@ Groups of 20 reduced list writes by 22%, WAL by 45% and time by 59%. The final s
 
 Times sum the write calls including grouping. They exclude SQL reads, audio processing, sampling, idle time, final manual compaction and verification. We checked every touched posting list against the original bytes, plus track mappings, reverse entries and counts. Directory sizes include logs, WAL and SST file lengths. WAL bytes measure writes over time, not space currently occupied or physical SSD writes.
 
-## Identical input
+## Prototype measurements for identical input
 
 Rewriting the same 100 tracks with a higher revision took 43.76 s and wrote 752.6 MiB to WAL. Sorting the input pairs and comparing SHA-256 digests took 212 ms and wrote zero bytes. Reversing the input preserved its digest. Removing one occurrence changed it.
 
 The test assumes trusted prior digests in memory for the same fingerprint profile. It excludes digest persistence and audio processing. Before production use, check that the active projection is current and healthy. A skipped write must not hide a pending update or repair.
 
 ## Continuous writes
+
+The [stream counters](2026-12-14-stream.csv) capture cumulative milliseconds
+and bytes every 25 operations. In both counter files, zero for an unmeasured
+list count or peak is a placeholder. Peak samples exclude idle and final flush.
 
 The production writer reindexed 100 tracks, removed them and restored them without manual flushes or pauses between phases. We sampled file lengths after every synchronous write.
 
@@ -59,7 +71,11 @@ The production writer reindexed 100 tracks, removed them and restored them witho
 
 The largest sample was 2,781.0 MiB. The true peak could be higher. After operation 300 we counted 35 WAL files (2,180.9 MiB) and 10 SST files (351.5 MiB). A final flush of all column families and full compaction took about 5.4 s and reduced the directory to 267.7 MiB. Verification against the original posting lists passed. The two maintenance actions were timed together. The test does not show how much a flush alone would reclaim.
 
-Keep the representation and single-track writer. Before introducing batch scheduling, compare the default WAL policy with a lower max_total_wal_size and measure peak disk space and concurrent recognition latency. Reserve batches for bulk imports if needed.
+## Engineering interpretation
+
+The temporary space cost matters for capacity planning. A different WAL
+limit or a bulk import path may change this cost. Neither was validated
+as a production configuration in this run.
 
 ## Reproduction
 

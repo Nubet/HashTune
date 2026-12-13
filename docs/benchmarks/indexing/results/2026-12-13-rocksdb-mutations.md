@@ -42,6 +42,10 @@ Keep the current encoding. First evaluate skipping identical replacements and co
 
 ## Reproduction and data
 
+The [300 operation records](2026-12-13-mutations.csv) contain elapsed
+milliseconds and sampled directory bytes. The [phase counters](2026-12-13-mutations.json)
+include logical writes, WAL, flush and compaction bytes.
+
 Use an isolated pre-V22 database copy with an index on `audio_fingerprints(track_id)`. Set `FINGERPRINT_MUTATION_URL` to its JDBC URL. The test rolls back the SQL migration and uses a temporary RocksDB directory.
 
 For these benchmarks, save the following temporary Gradle init script as `benchmark.gradle` in `backend`. It applies only to commands that pass `-I benchmark.gradle`. Remove it after the run.

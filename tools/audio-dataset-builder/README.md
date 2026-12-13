@@ -50,6 +50,13 @@ Join the two manifests by `track_id` to check the results.
 | `errors.jsonl` | Failed tracks and error messages |
 
 Each clip expects a match. Verify that the target catalog contains the source tracks.
+The recognition benchmark requires a HashTune ID for each positive sample.
+Its primary metric, `song_accuracy`, counts exact IDs and matches with the same
+artist and title. It ignores case, repeated spaces and release labels such as
+`(Remaster)` and `(Single Version)`. Live and remix labels stay in the title.
+`exact_track_accuracy` counts only matching IDs. Both metrics use all positive
+samples, including missed songs. Negative samples are scored separately.
+
 Microphone mode uses a separate manifest with offsets relative to the saved recording.
 
 Run tests with `uv run --locked python -m unittest`.

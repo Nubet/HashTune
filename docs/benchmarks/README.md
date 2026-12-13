@@ -4,6 +4,11 @@ Start with the [indexing baseline](indexing/results/2026-12-13-baseline.md)
 for measured throughput, storage growth, stage timings, and validation.
 Follow the [indexing methodology](indexing/methodology.md) to repeat the run.
 
+See the [recognition pilot](recognition/results/2026-12-13-presets.md) for
+song accuracy and latency across seven presets. Use the
+[recognition procedure](recognition/methodology.md) to repeat the test
+and compare backend builds.
+
 ## Tools
 
 | Task | Script | Output |
@@ -27,5 +32,5 @@ The audit takes one JSONL stream of DEBUG logs and a JSON object that maps
 track IDs to fingerprint counts from PostgreSQL. Decompress rotated logs and
 combine them in time order before running the audit.
 
-Keep generated data outside the repository. Publish reviewed reports under
-`indexing/results/` with one file per experiment.
+Keep audio and raw logs local. Publish reviewed reports under
+`indexing/results/` or `recognition/results/`.

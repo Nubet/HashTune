@@ -8,18 +8,41 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
     private final SpringDataJobRepository repository;
 
     @Override
     public IndexingJob save(IndexingJob job) {
-        return toDomain(repository.save(toEntity(job)));
+        IndexingJob saved = toDomain(repository.save(toEntity(job)));
+        Runnable event = () -> log.atInfo()
+                .addKeyValue("event", "indexing.state_saved")
+                .addKeyValue("job_id", saved.id())
+                .addKeyValue("track_id", saved.trackId())
+                .addKeyValue("execution_id", saved.executionId())
+                .addKeyValue("status", saved.status())
+                .addKeyValue("attempt", saved.attempts())
+                .log("Indexing state committed");
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    event.run();
+                }
+            });
+        } else {
+            event.run();
+        }
+        return saved;
     }
 
     @Override
@@ -48,7 +71,7 @@ public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
         return repository.findReadyJobs(IndexingJobStatus.PENDING, now, PageRequest.of(0, 1)).stream()
                 .findFirst()
                 .map(job -> {
-                    job.start();
+                    job.start(now);
                     return toDomain(repository.save(job));
                 });
     }
@@ -77,6 +100,10 @@ public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
                 .createdAt(job.createdAt())
                 .startedAt(job.startedAt())
                 .finishedAt(job.finishedAt())
+                .nextAttemptAt(job.nextAttemptAt())
+                .executionId(job.executionId())
+                .executionCreatedAt(job.executionCreatedAt())
+                .queuedAt(job.queuedAt())
                 .build();
     }
 
@@ -92,6 +119,9 @@ public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
                 job.getCreatedAt(),
                 job.getStartedAt(),
                 job.getFinishedAt(),
-                job.getNextAttemptAt());
+                job.getNextAttemptAt(),
+                job.getExecutionId(),
+                job.getExecutionCreatedAt(),
+                job.getQueuedAt());
     }
 }

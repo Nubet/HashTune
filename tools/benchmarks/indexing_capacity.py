@@ -67,7 +67,7 @@ def prepare(args):
     print(f"Prepared {len(entries)} files. No audio has been uploaded.")
 
 
-def report(args, header, rows, before, after, elapsed, error):
+def write_summary(args, header, rows, before, after, elapsed, error):
     successful = [r for r in rows if r.get("status") == "COMPLETED" and r.get("import_status") != "DUPLICATE"]
     window = [r for r in successful if r["finished_seconds"] <= args.seconds]
     summary = dict(schema_version=1, run_id=header["run_id"], status="failed" if error else "completed",
@@ -79,52 +79,6 @@ def report(args, header, rows, before, after, elapsed, error):
                             if key != "at" and isinstance(before[key], (int, float))},
                    note="Counts in the admission window are measured. No hourly extrapolation is used.")
     (args.output / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    text = f"""# Serial indexing capacity result
-
-Run `{header['run_id']}` at commit `{header['revision']}`.
-
-| Measurement | Result |
-| --- | ---: |
-| Status | {summary['status']} |
-| Admission window | {args.seconds} s |
-| Observed time, including final job and measurements | {elapsed:.2f} s |
-| New tracks completed inside the window | {len(window)} |
-| New tracks completed, including the final job | {len(successful)} |
-| Attempted files | {len(rows)} |
-| Duplicate imports | {summary['duplicates']} |
-| Manifest exhausted | {summary['exhausted']} |
-
-The test sends one file at a time and waits for indexing to end.
-Times include upload, validation, polling, and indexing.
-Window counts use observed completion times. The final job can finish outside the
-window. No hourly extrapolation is used.
-
-## Resource measurements
-
-| Measurement | Before | After | Change |
-| --- | ---: | ---: | ---: |
-"""
-    for key in summary["changes"]:
-        text += f"| {key} | {before[key]} | {after[key]} | {summary['changes'][key]} |\n"
-    text += """
-## Interpretation
-
-Database, relation, and volume sizes overlap. Do not add them together.
-PostgreSQL volume allocation includes WAL. WAL bytes measure current reusable
-space, not total writes. MinIO includes retained audio, artwork, and metadata.
-Docker VM disk-image allocation is a separate measurement.
-
-CPU includes FFmpeg but excludes PostgreSQL and MinIO. Memory samples can miss
-short peaks. DEBUG logs are enabled. Compare runs with equivalent input, hardware,
-JVM, retention, logging, and worker settings.
-
-See the [test protocol](../indexing-capacity.md) for the procedure and output files.
-Raw manifests, audio paths, tokens, and logs remain local.
-"""
-    if error:
-        text += f"\nThe experiment did not complete successfully. Failure category: `{error}`.\n"
-    args.report.write_text(text, encoding="utf-8")
     return summary
 
 
@@ -211,7 +165,7 @@ def run(args):
             error = error or "FingerprintCountMismatch"
         elapsed = time.monotonic() - start
         command("docker", "cp", args.api + ":/var/log/hashtune", str(args.output / "logs"))
-        result = report(args, header, rows, before, after, elapsed, error)
+        result = write_summary(args, header, rows, before, after, elapsed, error)
         print(json.dumps(result), flush=True)
 
 
@@ -225,7 +179,6 @@ def main():
     task = sub.add_parser("run")
     task.add_argument("--manifest", type=Path, required=True)
     task.add_argument("--output", type=Path, required=True)
-    task.add_argument("--report", type=Path, required=True)
     task.add_argument("--token-file", type=Path, required=True)
     task.add_argument("--backend", default="http://127.0.0.1:18090")
     task.add_argument("--db", default="ht-capacity-db")

@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from ..indexing_capacity import prepare, report
+from ..indexing_capacity import prepare, write_summary
 
 
 class CapacityTest(unittest.TestCase):
@@ -22,14 +22,17 @@ class CapacityTest(unittest.TestCase):
 
     def test_hour_count_excludes_drain_and_duplicates(self):
         with tempfile.TemporaryDirectory() as directory:
-            args = argparse.Namespace(output=Path(directory), report=Path(directory) / "report.md", seconds=3600)
+            args = argparse.Namespace(output=Path(directory), seconds=3600)
             rows = [
                 dict(status="COMPLETED", import_status="IMPORTED", finished_seconds=3599),
                 dict(status="COMPLETED", import_status="IMPORTED", finished_seconds=3601),
                 dict(status="COMPLETED", import_status="DUPLICATE", finished_seconds=2),
             ]
-            result = report(args, dict(run_id="test", revision="sha", manifest_entries=4),
-                            rows, dict(rows=0), dict(rows=10), 3602, None)
+            write_summary(
+                args, dict(run_id="test", manifest_entries=4),
+                rows, dict(rows=0), dict(rows=10), 3602, None,
+            )
+            result = json.loads((args.output / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(result["window_completed"], 1)
             self.assertEqual(result["completed_including_drain"], 2)
             self.assertEqual(result["duplicates"], 1)

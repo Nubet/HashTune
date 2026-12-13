@@ -36,6 +36,7 @@ public class IndexingJobService {
     private final ObjectStoragePort storage;
     private final IndexingProperties indexingProperties;
     private final Executor indexingExecutor;
+    private final IndexingJobCompletion completion;
 
     @Transactional
     public IndexingJob retry(UUID id) {
@@ -46,18 +47,7 @@ public class IndexingJobService {
         }
         Track track = getTrack(job.trackId());
         tracks.save(track.withStatus(TrackStatus.UPLOADED));
-        return jobs.save(new IndexingJob(
-                job.id(),
-                job.trackId(),
-                IndexingJobStatus.PENDING,
-                0,
-                0,
-                null,
-                null,
-                job.createdAt(),
-                null,
-                null,
-                Instant.now()));
+        return jobs.save(job.restart(Instant.now()));
     }
 
     public IndexingJob get(UUID id) {
@@ -70,11 +60,18 @@ public class IndexingJobService {
     public void processNextJob() {
         if (!indexingProperties.isWorkerEnabled()) return;
         Instant now = Instant.now();
-        jobs.recoverStaleProcessing(now.minusMillis(indexingProperties.getStaleProcessingTimeoutMs()), now);
+        int recovered =
+                jobs.recoverStaleProcessing(now.minusMillis(indexingProperties.getStaleProcessingTimeoutMs()), now);
+        if (recovered > 0)
+            log.atWarn()
+                    .addKeyValue("event", "indexing.recovered")
+                    .addKeyValue("count", recovered)
+                    .log("Recovered timed-out indexing jobs");
         jobs.claimNextPending(now).ifPresent(job -> indexingExecutor.execute(() -> process(job)));
     }
 
     private void process(IndexingJob job) {
+        logEvent("indexing.started", job, null);
         Track track = null;
         try {
             track = getTrack(job.trackId());
@@ -89,19 +86,8 @@ public class IndexingJobService {
             if (!storageProperties.isRetainLibraryAudio()) {
                 indexedTrack = indexedTrack.withoutAudioObjectKey();
             }
-            jobs.save(new IndexingJob(
-                    job.id(),
-                    job.trackId(),
-                    IndexingJobStatus.COMPLETED,
-                    100,
-                    job.attempts(),
-                    null,
-                    null,
-                    job.createdAt(),
-                    job.startedAt(),
-                    Instant.now(),
-                    null));
-            tracks.save(indexedTrack);
+            completion.save(job.complete(Instant.now()), indexedTrack);
+            logEvent("indexing.completed", job, null);
             if (!storageProperties.isRetainLibraryAudio() && track.audioObjectKey() != null) {
                 try {
                     storage.delete(storageProperties.getAudioBucket(), track.audioObjectKey());
@@ -117,21 +103,23 @@ public class IndexingJobService {
     private void handleFailure(IndexingJob job, Track track, Exception exception) {
         boolean retry = isRetryable(exception) && job.attempts() < Math.max(1, indexingProperties.getMaxAttempts());
         Instant now = Instant.now();
-        jobs.save(new IndexingJob(
-                job.id(),
-                job.trackId(),
-                retry ? IndexingJobStatus.PENDING : IndexingJobStatus.FAILED,
-                retry ? 0 : job.progress(),
-                job.attempts(),
-                "INDEXING_FAILED",
-                errorMessage(exception),
-                job.createdAt(),
-                retry ? null : job.startedAt(),
-                retry ? null : now,
-                retry ? now.plus(retryDelay(job.attempts())) : null));
-        if (track != null) {
-            tracks.save(track.withStatus(retry ? TrackStatus.UPLOADED : TrackStatus.FAILED));
-        }
+        IndexingJob failed = job.fail(
+                "INDEXING_FAILED", errorMessage(exception), now, retry ? now.plus(retryDelay(job.attempts())) : null);
+        completion.save(
+                failed, track == null ? null : track.withStatus(retry ? TrackStatus.UPLOADED : TrackStatus.FAILED));
+        logEvent(retry ? "indexing.retry_scheduled" : "indexing.failed", failed, exception);
+    }
+
+    private void logEvent(String event, IndexingJob job, Exception failure) {
+        var builder = failure == null ? log.atInfo() : log.atWarn();
+        builder.addKeyValue("event", event)
+                .addKeyValue("job_id", job.id())
+                .addKeyValue("track_id", job.trackId())
+                .addKeyValue("execution_id", job.executionId())
+                .addKeyValue("attempt", job.attempts())
+                .addKeyValue("next_attempt_at", job.nextAttemptAt());
+        if (failure != null) builder.setCause(failure);
+        builder.log("Indexing lifecycle");
     }
 
     private Duration retryDelay(int attempts) {

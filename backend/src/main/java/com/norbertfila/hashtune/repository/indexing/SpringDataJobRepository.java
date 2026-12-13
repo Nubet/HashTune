@@ -38,7 +38,8 @@ interface SpringDataJobRepository extends JpaRepository<IndexingJobEntity, UUID>
                 job.progress = 0,
                 job.startedAt = NULL,
                 job.finishedAt = NULL,
-                job.nextAttemptAt = :nextAttemptAt,
+                 job.nextAttemptAt = :nextAttemptAt,
+                 job.queuedAt = :nextAttemptAt,
                 job.errorCode = :errorCode,
                 job.errorMessage = :errorMessage
             WHERE job.status = :processing

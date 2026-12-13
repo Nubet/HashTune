@@ -43,7 +43,14 @@ class IndexingJobServiceTest {
         indexingProperties.setMaxRetryBackoffMs(1_000);
         indexingProperties.setStaleProcessingTimeoutMs(60_000);
         service = new IndexingJobService(
-                tracks, jobs, engine, storageProperties, storage, indexingProperties, Runnable::run);
+                tracks,
+                jobs,
+                engine,
+                storageProperties,
+                storage,
+                indexingProperties,
+                Runnable::run,
+                new IndexingJobCompletion(jobs, tracks));
         when(jobs.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -77,7 +84,8 @@ class IndexingJobServiceTest {
 
         assertThat(retried.status()).isEqualTo(IndexingJobStatus.PENDING);
         assertThat(retried.attempts()).isZero();
-        assertThat(retried.nextAttemptAt()).isNotNull();
+        assertThat(retried.queuedAt()).isNotNull();
+        assertThat(retried.executionId()).isNotEqualTo(job.executionId());
     }
 
     @Test

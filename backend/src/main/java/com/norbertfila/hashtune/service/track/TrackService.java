@@ -189,27 +189,18 @@ public class TrackService {
                 Instant.now()));
         jobs.findByTrackId(id)
                 .filter(job -> job.status() == IndexingJobStatus.AWAITING_CONFIRMATION)
-                .ifPresent(job -> jobs.save(new IndexingJob(
-                        job.id(),
-                        job.trackId(),
-                        IndexingJobStatus.PENDING,
-                        job.progress(),
-                        job.attempts(),
-                        job.errorCode(),
-                        job.errorMessage(),
-                        job.createdAt(),
-                        job.startedAt(),
-                        job.finishedAt())));
+                .ifPresent(job -> jobs.save(job.enqueue(Instant.now())));
         return updatedTrack;
     }
 
     @Transactional
     public IndexingJob reindex(UUID id) {
-        Track track = tracks.save(get(id).withStatus(TrackStatus.UPLOADED));
+        Track track = get(id);
         IndexingJob existingJob = jobs.findByTrackId(track.id()).orElse(null);
         if (existingJob != null && existingJob.status() == IndexingJobStatus.PROCESSING) {
             return existingJob;
         }
+        tracks.save(track.withStatus(TrackStatus.UPLOADED));
         return jobs.save(resetJob(existingJob, track.id()));
     }
 
@@ -236,6 +227,7 @@ public class TrackService {
     }
 
     private IndexingJob resetJob(IndexingJob job, UUID trackId) {
+        if (job != null) return job.restart(Instant.now());
         Instant createdAt = job == null ? Instant.now() : job.createdAt();
         return new IndexingJob(
                 job == null ? UUID.randomUUID() : job.id(),

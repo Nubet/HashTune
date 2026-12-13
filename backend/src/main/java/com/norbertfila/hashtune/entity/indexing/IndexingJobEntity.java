@@ -35,12 +35,16 @@ public class IndexingJobEntity {
     private Instant startedAt;
     private Instant finishedAt;
     private Instant nextAttemptAt;
+    private UUID executionId;
+    private Instant executionCreatedAt;
+    private Instant queuedAt;
 
-    public void start() {
+    public void start(Instant now) {
         status = IndexingJobStatus.PROCESSING;
         progress = 10;
         attempts++;
-        startedAt = Instant.now();
+        startedAt = now;
+        if (executionId == null) executionId = UUID.randomUUID();
         finishedAt = null;
         nextAttemptAt = null;
         errorCode = null;

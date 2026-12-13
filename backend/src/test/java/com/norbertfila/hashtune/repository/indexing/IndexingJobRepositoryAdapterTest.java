@@ -22,6 +22,21 @@ class IndexingJobRepositoryAdapterTest {
     private final IndexingJobRepositoryAdapter adapter = new IndexingJobRepositoryAdapter(repository);
 
     @Test
+    void persistsRetryDeadlineAndExecutionContext() {
+        Instant now = Instant.now();
+        IndexingJob original = new IndexingJob(
+                UUID.randomUUID(), UUID.randomUUID(), IndexingJobStatus.PENDING, 0, 0, null, null, now, null, null);
+        IndexingJob retry = original.fail("INDEXING_FAILED", "temporary", now, now.plusSeconds(30));
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        IndexingJob saved = adapter.save(retry);
+
+        assertThat(saved).isEqualTo(retry);
+        assertThat(saved.nextAttemptAt()).isEqualTo(now.plusSeconds(30));
+        assertThat(saved.executionId()).isEqualTo(original.executionId());
+    }
+
+    @Test
     void claimsOnlyJobsReadyForAnotherAttempt() {
         IndexingJobEntity entity = IndexingJobEntity.builder()
                 .id(UUID.randomUUID())

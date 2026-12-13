@@ -3,23 +3,19 @@ package com.norbertfila.hashtune.service.storage;
 import com.norbertfila.hashtune.exceptions.storage.StorageException;
 import com.norbertfila.hashtune.telemetry.PipelineStage;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
-import io.minio.BucketExistsArgs;
-import io.minio.GetObjectArgs;
-import io.minio.MakeBucketArgs;
-import io.minio.MinioClient;
-import io.minio.PutObjectArgs;
-import io.minio.errors.MinioException;
-import java.io.IOException;
 import java.io.InputStream;
-import java.security.InvalidKeyException;
-import java.security.NoSuchAlgorithmException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 
 @Component
 @RequiredArgsConstructor
-public class MinioStorageAdapter implements ObjectStoragePort {
-    private final MinioClient client;
+public class S3StorageAdapter implements ObjectStoragePort {
+    private final S3Client client;
     private final PipelineTelemetry telemetry;
 
     @Override
@@ -31,12 +27,14 @@ public class MinioStorageAdapter implements ObjectStoragePort {
     private String putObject(String bucket, String objectKey, InputStream content, long size, String contentType) {
         try {
             ensureBucket(bucket);
-            client.putObject(PutObjectArgs.builder().bucket(bucket).object(objectKey).stream(content, size, -1)
-                    .contentType(contentType == null ? "application/octet-stream" : contentType)
-                    .build());
+            client.putObject(
+                    request -> request.bucket(bucket)
+                            .key(objectKey)
+                            .contentType(contentType == null ? "application/octet-stream" : contentType),
+                    RequestBody.fromInputStream(content, size));
             telemetry.amount("hashtune.storage.written.bytes", "put", size);
             return objectKey;
-        } catch (MinioException | IOException | InvalidKeyException | NoSuchAlgorithmException exception) {
+        } catch (SdkException exception) {
             throw new StorageException("Could not store object", exception);
         }
     }
@@ -48,9 +46,8 @@ public class MinioStorageAdapter implements ObjectStoragePort {
 
     private InputStream openObject(String bucket, String objectKey) {
         try {
-            return client.getObject(
-                    GetObjectArgs.builder().bucket(bucket).object(objectKey).build());
-        } catch (MinioException | IOException | InvalidKeyException | NoSuchAlgorithmException exception) {
+            return client.getObject(request -> request.bucket(bucket).key(objectKey));
+        } catch (SdkException exception) {
             throw new StorageException("Could not read object", exception);
         }
     }
@@ -65,19 +62,21 @@ public class MinioStorageAdapter implements ObjectStoragePort {
 
     private void deleteObject(String bucket, String objectKey) {
         try {
-            client.removeObject(io.minio.RemoveObjectArgs.builder()
-                    .bucket(bucket)
-                    .object(objectKey)
-                    .build());
-        } catch (MinioException | IOException | InvalidKeyException | NoSuchAlgorithmException exception) {
+            client.deleteObject(request -> request.bucket(bucket).key(objectKey));
+        } catch (SdkException exception) {
             throw new StorageException("Could not delete object", exception);
         }
     }
 
-    private void ensureBucket(String bucket)
-            throws MinioException, IOException, InvalidKeyException, NoSuchAlgorithmException {
-        if (!client.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
-            client.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
+    private void ensureBucket(String bucket) {
+        try {
+            client.headBucket(request -> request.bucket(bucket));
+        } catch (NoSuchBucketException missing) {
+            try {
+                client.createBucket(request -> request.bucket(bucket));
+            } catch (BucketAlreadyOwnedByYouException concurrentCreation) {
+                // Another upload created the bucket first.
+            }
         }
     }
 }

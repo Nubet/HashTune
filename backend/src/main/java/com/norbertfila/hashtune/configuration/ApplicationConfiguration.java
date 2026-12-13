@@ -3,7 +3,7 @@ package com.norbertfila.hashtune.configuration;
 import com.norbertfila.hashtune.security.AuthenticatedIdentityResolver;
 import com.norbertfila.hashtune.security.RateLimitInterceptor;
 import com.norbertfila.hashtune.security.RequestRateLimiter;
-import io.minio.MinioClient;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Executor;
@@ -20,6 +20,10 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
 
 @Configuration
 @EnableScheduling
@@ -53,10 +57,13 @@ public class ApplicationConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    MinioClient minioClient(StorageProperties properties) {
-        return MinioClient.builder()
-                .endpoint(properties.getEndpoint())
-                .credentials(properties.getAccessKey(), properties.getSecretKey())
+    S3Client s3Client(StorageProperties properties) {
+        return S3Client.builder()
+                .endpointOverride(URI.create(properties.getEndpoint()))
+                .region(Region.US_EAST_1)
+                .forcePathStyle(true)
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(properties.getAccessKey(), properties.getSecretKey())))
                 .build();
     }
 

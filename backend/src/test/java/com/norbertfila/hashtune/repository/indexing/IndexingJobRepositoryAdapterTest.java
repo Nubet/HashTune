@@ -59,25 +59,17 @@ class IndexingJobRepositoryAdapterTest {
 
     @Test
     void recoversStaleProcessingJobsAsPending() {
-        when(repository.recoverStaleProcessing(
-                        eq(IndexingJobStatus.PROCESSING),
-                        eq(IndexingJobStatus.PENDING),
-                        any(),
-                        any(),
-                        eq("INDEXING_RECOVERED"),
-                        any()))
-                .thenReturn(2);
-
-        int recovered = adapter.recoverStaleProcessing(Instant.now().minusSeconds(60), Instant.now());
-
-        assertThat(recovered).isEqualTo(2);
-        verify(repository)
-                .recoverStaleProcessing(
-                        eq(IndexingJobStatus.PROCESSING),
-                        eq(IndexingJobStatus.PENDING),
-                        any(),
-                        any(),
-                        eq("INDEXING_RECOVERED"),
-                        eq("Recovered after the indexing worker timed out"));
+        var entity = IndexingJobEntity.builder()
+                .status(IndexingJobStatus.PROCESSING)
+                .attempts(2)
+                .build();
+        var now = Instant.now();
+        when(repository.findByStatusAndStartedAtBefore(IndexingJobStatus.PROCESSING, now))
+                .thenReturn(java.util.List.of(entity));
+        assertThat(adapter.recoverStaleProcessing(now, now)).isOne();
+        assertThat(entity.getStatus()).isEqualTo(IndexingJobStatus.PENDING);
+        assertThat(entity.getQueuedAt()).isEqualTo(now);
+        assertThat(entity.getAttempts()).isEqualTo(2);
+        assertThat(entity.getErrorCode()).isEqualTo("INDEXING_RECOVERED");
     }
 }

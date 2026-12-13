@@ -138,7 +138,11 @@ public class PipelineTelemetry {
             long bytes,
             Work<T, RuntimeException> work,
             java.util.function.Function<T, String> outcome) {
-        return request("ingestion", operation, bytes, work, outcome);
+        try (var id = MDC.putCloseable(
+                        "ingestion_id", java.util.UUID.randomUUID().toString());
+                var traffic = MDC.putCloseable("traffic", operation.equals("seed") ? "seed" : "application")) {
+            return request("ingestion", operation, bytes, work, outcome);
+        }
     }
 
     public <T> T request(
@@ -149,6 +153,7 @@ public class PipelineTelemetry {
             java.util.function.Function<T, String> outcome) {
         if (this == NOOP) return work.run();
         long start = System.nanoTime();
+        var lifecycle = RequestLifecycle.begin(domain, operation, bytes);
         amount("hashtune." + domain + ".file.bytes", operation, bytes);
         try {
             T result = work.run();
@@ -157,12 +162,23 @@ public class PipelineTelemetry {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int status) {
+                        lifecycle.finish(
+                                status == STATUS_COMMITTED ? resultOutcome : "error",
+                                status == STATUS_COMMITTED ? "none" : "TRANSACTION_ROLLBACK");
                         requestResult(domain, operation, status == STATUS_COMMITTED ? resultOutcome : "error", start);
                     }
                 });
-            } else requestResult(domain, operation, resultOutcome, start);
+            } else {
+                lifecycle.finish(resultOutcome, "none");
+                requestResult(domain, operation, resultOutcome, start);
+            }
             return result;
         } catch (RuntimeException failure) {
+            lifecycle.finish(
+                    failure instanceof ApplicationException || failure instanceof AudioInputRejectedException
+                            ? "rejected"
+                            : "error",
+                    TelemetryErrorClassifier.errorCode(failure));
             requestResult(
                     domain,
                     operation,
@@ -188,6 +204,7 @@ public class PipelineTelemetry {
     }
 
     private static String traffic(String operation) {
+        if ("seed".equals(operation) || "seed".equals(MDC.get("traffic"))) return "seed";
         return operation.startsWith("benchmark_") || "benchmark".equals(MDC.get("traffic"))
                 ? "benchmark"
                 : "application";

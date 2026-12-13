@@ -24,8 +24,15 @@ public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
     @Override
     public IndexingJob save(IndexingJob job) {
         IndexingJob saved = toDomain(repository.save(toEntity(job)));
+        if (saved.status() == IndexingJobStatus.PENDING && saved.attempts() == 0) committed("indexing.queued", saved);
+        else if (saved.status() == IndexingJobStatus.AWAITING_CONFIRMATION)
+            committed("indexing.awaiting_confirmation", saved);
+        return saved;
+    }
+
+    private void committed(String name, IndexingJob saved) {
         Runnable event = () -> log.atInfo()
-                .addKeyValue("event", "indexing.state_saved")
+                .addKeyValue("event", name)
                 .addKeyValue("job_id", saved.id())
                 .addKeyValue("track_id", saved.trackId())
                 .addKeyValue("execution_id", saved.executionId())
@@ -42,7 +49,6 @@ public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
         } else {
             event.run();
         }
-        return saved;
     }
 
     @Override
@@ -79,13 +85,12 @@ public class IndexingJobRepositoryAdapter implements IndexingJobRepository {
     @Override
     @Transactional
     public int recoverStaleProcessing(Instant cutoff, Instant nextAttemptAt) {
-        return repository.recoverStaleProcessing(
-                IndexingJobStatus.PROCESSING,
-                IndexingJobStatus.PENDING,
-                cutoff,
-                nextAttemptAt,
-                "INDEXING_RECOVERED",
-                "Recovered after the indexing worker timed out");
+        var stale = repository.findByStatusAndStartedAtBefore(IndexingJobStatus.PROCESSING, cutoff);
+        for (var job : stale) {
+            job.recover(nextAttemptAt);
+            committed("indexing.recovered", toDomain(job));
+        }
+        return stale.size();
     }
 
     private static IndexingJobEntity toEntity(IndexingJob job) {

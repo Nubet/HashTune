@@ -70,39 +70,44 @@ public class RecognitionService {
     private Recognition process(ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode) {
         String operation = mode.name().toLowerCase(java.util.Locale.ROOT) + "_"
                 + source.name().toLowerCase(java.util.Locale.ROOT);
-        try (var traffic =
-                org.slf4j.MDC.putCloseable("traffic", mode == Mode.BENCHMARK ? "benchmark" : "application")) {
+        UUID recognitionId = UUID.randomUUID();
+        try (var correlation = org.slf4j.MDC.putCloseable("recognition_id", recognitionId.toString());
+                var sourceContext = org.slf4j.MDC.putCloseable("source", source.name());
+                var modeContext = org.slf4j.MDC.putCloseable("mode", mode.name());
+                var traffic =
+                        org.slf4j.MDC.putCloseable("traffic", mode == Mode.BENCHMARK ? "benchmark" : "application")) {
             return telemetry.request(
                     "recognition",
                     operation,
                     file == null ? 0 : file.size(),
-                    () -> processLimited(owner, file, source, mode),
+                    () -> processLimited(owner, file, source, mode, recognitionId),
                     result -> result.status() == RecognitionStatus.MATCHED ? "matched" : "no_match");
         }
     }
 
-    private Recognition processLimited(ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode) {
+    private Recognition processLimited(
+            ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode, UUID recognitionId) {
         if (!concurrencyLimiter.tryAcquire(owner)) {
             telemetry.count("hashtune.recognition.limited", "concurrency", "rejected");
             throw new TooManyRequestsException(java.time.Duration.ofSeconds(1));
         }
         try {
-            return processAudio(owner, file, source, mode);
+            return processAudio(owner, file, source, mode, recognitionId);
         } finally {
             concurrencyLimiter.release(owner);
         }
     }
 
-    private Recognition processAudio(ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode) {
+    private Recognition processAudio(
+            ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode, UUID recognitionId) {
         telemetry.measure("recognize", PipelineStage.VALIDATION, () -> {
             audioUploadValidator.validate(file);
             return null;
         });
-        UUID recognitionId = UUID.randomUUID();
         String key = "samples/" + recognitionId + "/" + safeName(file.originalFilename());
         String recordingKey = "microphone-recordings/" + recognitionId + "/" + safeName(file.originalFilename());
         long started = System.currentTimeMillis();
-        try (var correlation = org.slf4j.MDC.putCloseable("recognition_id", recognitionId.toString())) {
+        try {
             try (InputStream input = file.open()) {
                 storage.put(storageProperties.getTempBucket(), key, input, file.size(), file.contentType());
             }

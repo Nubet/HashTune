@@ -29,6 +29,12 @@ public final class SpectralFingerprinting {
     }
 
     public List<FingerprintOccurrence> fingerprint(AudioSamples audio, String operation, PipelineTelemetry telemetry) {
+        return analyze(audio, operation, telemetry).fingerprints();
+    }
+
+    record Analysis(List<FingerprintOccurrence> fingerprints, int peaks) {}
+
+    Analysis analyze(AudioSamples audio, String operation, PipelineTelemetry telemetry) {
         long started = System.nanoTime();
         AudioSamples preprocessedAudio =
                 telemetry.measure(operation, PipelineStage.PREPROCESSING, () -> preprocessor.preprocess(audio));
@@ -50,6 +56,6 @@ public final class SpectralFingerprinting {
                     "hashtune.fingerprint.realtime.ratio", operation, (System.nanoTime() - started) / 1e9 / seconds);
         }
         if (result.isEmpty()) telemetry.count("hashtune.fingerprint.empty", operation, "empty");
-        return result;
+        return new Analysis(result, peaks.size());
     }
 }

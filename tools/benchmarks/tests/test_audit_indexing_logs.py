@@ -1,6 +1,6 @@
 import unittest
 
-from audit_indexing_logs import audit
+from ..audit_indexing_logs import audit
 
 
 class IndexingAuditTest(unittest.TestCase):

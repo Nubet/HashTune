@@ -1,0 +1,43 @@
+groups:
+  - name: hashtune
+    rules:
+      - alert: HashTuneBackendUnavailable
+        expr: up{job="hashtune"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Backend metrics cannot be scraped
+          description: Check backend health, its management listener and Prometheus connectivity.
+      - alert: HashTuneQueueObservationStale
+        expr: (time() - hashtune_indexing_queue_refreshed_timestamp > 60) or (hashtune_indexing_queue_collection_success == 0)
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Queue metrics are stale or unavailable
+          description: Inspect database access and queue refresh errors; existing queue counts may be stale.
+      - alert: HashTuneIndexingNotProgressing
+        expr: (max(hashtune_indexing_jobs{state="READY"}) > 0) and (max(hashtune_indexing_oldest_ready_seconds) > 300) and (sum(increase(hashtune_indexing_attempts_total{outcome="completed"}[10m])) == 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ready indexing jobs are not making progress
+          description: Inspect worker activity, decode timeouts, storage and database errors in the ingestion dashboard.
+      - alert: HashTuneIndexingFailures
+        expr: (sum(increase(hashtune_indexing_executions_total{outcome="failed"}[15m])) / sum(increase(hashtune_indexing_executions_total[15m])) > 0.1) and (sum(increase(hashtune_indexing_executions_total[15m])) >= 10)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than ten percent of indexing executions fail
+          description: Inspect indexing.failed logs and pipeline stage errors; duplicates and validation rejections are not executions.
+      - alert: HashTuneRepeatedRecovery
+        expr: sum(increase(hashtune_indexing_recovered_total[15m])) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Indexing jobs repeatedly require timeout recovery
+          description: Check process restarts, worker saturation and tasks exceeding the processing timeout.

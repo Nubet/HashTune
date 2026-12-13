@@ -1,0 +1,42 @@
+rule_files:
+  - alerts.yaml
+evaluation_interval: 1m
+tests:
+  - name: idle backend is not an indexing failure
+    interval: 1m
+    input_series:
+      - series: 'up{job="hashtune"}'
+        values: '1+0x20'
+      - series: 'hashtune_indexing_jobs{state="READY"}'
+        values: '0+0x20'
+      - series: 'hashtune_indexing_attempts_total{outcome="completed"}'
+        values: '0+0x20'
+      - series: 'hashtune_indexing_executions_total{outcome="failed"}'
+        values: '0+0x20'
+      - series: 'hashtune_indexing_executions_total{outcome="completed"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HashTuneIndexingNotProgressing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HashTuneIndexingFailures
+        exp_alerts: []
+  - name: stuck queue fires even before the first completed job
+    interval: 1m
+    input_series:
+      - series: 'hashtune_indexing_jobs{state="READY"}'
+        values: '3+0x20'
+      - series: hashtune_indexing_oldest_ready_seconds
+        values: '600+60x20'
+      - series: 'hashtune_indexing_attempts_total{outcome="completed"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HashTuneIndexingNotProgressing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Ready indexing jobs are not making progress
+              description: Inspect worker activity, decode timeouts, storage and database errors in the ingestion dashboard.

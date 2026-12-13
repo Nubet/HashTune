@@ -3,6 +3,7 @@ package com.norbertfila.hashtune.security;
 import com.norbertfila.hashtune.configuration.IdentityProviderProperties;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,13 +32,21 @@ public class SecurityConfiguration {
     private final IdentityProviderProperties identityProvider;
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter)
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            JwtAuthenticationConverter jwtAuthenticationConverter,
+            @Value("${management.server.port:0}") int managementPort)
             throws Exception {
         identityProvider.validate();
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> {
                     authorize.requestMatchers("/actuator/health/**").permitAll();
+                    authorize
+                            .requestMatchers(request -> managementPort != 0
+                                    && request.getLocalPort() == managementPort
+                                    && request.getRequestURI().equals("/actuator/prometheus"))
+                            .permitAll();
                     authorize
                             .requestMatchers(
                                     HttpMethod.GET,

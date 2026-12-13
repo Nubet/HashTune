@@ -28,12 +28,12 @@ By default, the generator saves one clean 5-second clip per track for up to 10 t
 | Preset | Effect |
 | --- | --- |
 | `clean` | No added effects |
-| `light_noise` | Pink noise, 20?30 dB SNR |
-| `moderate_noise` | Pink noise, 10?20 dB SNR |
-| `heavy_noise` | Pink noise, 0?10 dB SNR |
-| `extreme_noise` | Pink noise, ?10?0 dB SNR |
-| `phone_speaker` | 300?3400 Hz band and dynamic range compression |
-| `poor_microphone` | 180?4200 Hz band, soft clipping and pink noise at 8?15 dB SNR |
+| `light_noise` | Pink noise, 20 to 30 dB SNR |
+| `moderate_noise` | Pink noise, 10 to 20 dB SNR |
+| `heavy_noise` | Pink noise, 0 to 10 dB SNR |
+| `extreme_noise` | Pink noise, -10 to 0 dB SNR |
+| `phone_speaker` | 300 to 3400 Hz band and dynamic range compression |
+| `poor_microphone` | 180 to 4200 Hz band, soft clipping and pink noise at 8 to 15 dB SNR |
 
 ## Output
 

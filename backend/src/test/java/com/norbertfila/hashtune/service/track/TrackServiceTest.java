@@ -25,6 +25,7 @@ import com.norbertfila.hashtune.service.metadata.AudioMetadataReader;
 import com.norbertfila.hashtune.service.metadata.CoverArtProvider;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
 import com.norbertfila.hashtune.service.validation.AudioUploadValidator;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -57,7 +58,8 @@ class TrackServiceTest {
                 audioSafetyProperties,
                 new AudioUploadValidator(audioSafetyProperties),
                 metadataReader,
-                coverArtProvider);
+                coverArtProvider,
+                PipelineTelemetry.NOOP);
         when(jobs.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(tracks.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }

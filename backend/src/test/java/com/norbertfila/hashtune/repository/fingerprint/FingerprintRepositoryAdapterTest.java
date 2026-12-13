@@ -14,7 +14,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class FingerprintRepositoryAdapterTest {
     private final SpringDataFingerprintRepository repository = mock(SpringDataFingerprintRepository.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
-    private final FingerprintRepositoryAdapter adapter = new FingerprintRepositoryAdapter(repository, jdbcTemplate);
+    private final FingerprintRepositoryAdapter adapter = new FingerprintRepositoryAdapter(
+            repository, jdbcTemplate, com.norbertfila.hashtune.telemetry.PipelineTelemetry.NOOP);
 
     @Test
     void batchesLargeHashLookups() {

@@ -15,6 +15,7 @@ import com.norbertfila.hashtune.repository.indexing.IndexingJobRepository;
 import com.norbertfila.hashtune.repository.track.TrackRepository;
 import com.norbertfila.hashtune.service.fingerprint.AudioRecognitionEngine;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -37,6 +38,7 @@ public class IndexingJobService {
     private final IndexingProperties indexingProperties;
     private final Executor indexingExecutor;
     private final IndexingJobCompletion completion;
+    private final PipelineTelemetry telemetry;
 
     @Transactional
     public IndexingJob retry(UUID id) {
@@ -67,10 +69,20 @@ public class IndexingJobService {
                     .addKeyValue("event", "indexing.recovered")
                     .addKeyValue("count", recovered)
                     .log("Recovered timed-out indexing jobs");
+        for (int i = 0; i < recovered; i++) telemetry.count("hashtune.indexing.recovered", "index", "recovered");
         jobs.claimNextPending(now).ifPresent(job -> indexingExecutor.execute(() -> process(job)));
     }
 
     private void process(IndexingJob job) {
+        long start = System.nanoTime();
+        var active = telemetry.active("index");
+        String outcome = "error";
+        if (job.queuedAt() != null && job.startedAt() != null)
+            telemetry.duration(
+                    "hashtune.indexing.queue.duration",
+                    "started",
+                    Math.max(
+                            0, Duration.between(job.queuedAt(), job.startedAt()).toNanos()));
         logEvent("indexing.started", job, null);
         Track track = null;
         try {
@@ -87,27 +99,50 @@ public class IndexingJobService {
                 indexedTrack = indexedTrack.withoutAudioObjectKey();
             }
             completion.save(job.complete(Instant.now()), indexedTrack);
+            outcome = "completed";
+            telemetry.count("hashtune.indexing.attempts", "index", outcome);
+            recordExecution(job, outcome);
             logEvent("indexing.completed", job, null);
             if (!storageProperties.isRetainLibraryAudio() && track.audioObjectKey() != null) {
                 try {
                     storage.delete(storageProperties.getAudioBucket(), track.audioObjectKey());
                 } catch (RuntimeException exception) {
+                    telemetry.count("hashtune.cleanup.failures", "library_audio", "error");
                     log.warn("Could not delete retained library audio for track {}", track.id(), exception);
                 }
             }
         } catch (Exception exception) {
-            handleFailure(job, track, exception);
+            outcome = handleFailure(job, track, exception);
+        } finally {
+            active.stop();
+            telemetry.duration("hashtune.indexing.attempt.duration", outcome, System.nanoTime() - start);
         }
     }
 
-    private void handleFailure(IndexingJob job, Track track, Exception exception) {
+    private String handleFailure(IndexingJob job, Track track, Exception exception) {
         boolean retry = isRetryable(exception) && job.attempts() < Math.max(1, indexingProperties.getMaxAttempts());
         Instant now = Instant.now();
         IndexingJob failed = job.fail(
-                "INDEXING_FAILED", errorMessage(exception), now, retry ? now.plus(retryDelay(job.attempts())) : null);
+                PipelineTelemetry.errorCode(exception),
+                errorMessage(exception),
+                now,
+                retry ? now.plus(retryDelay(job.attempts())) : null);
         completion.save(
                 failed, track == null ? null : track.withStatus(retry ? TrackStatus.UPLOADED : TrackStatus.FAILED));
         logEvent(retry ? "indexing.retry_scheduled" : "indexing.failed", failed, exception);
+        String outcome = retry ? "retry" : "failed";
+        telemetry.count("hashtune.indexing.attempts", "index", outcome);
+        if (!retry) recordExecution(job, outcome);
+        return outcome;
+    }
+
+    private void recordExecution(IndexingJob job, String outcome) {
+        telemetry.count("hashtune.indexing.executions", "index", outcome);
+        if (job.executionCreatedAt() != null)
+            telemetry.duration(
+                    "hashtune.indexing.execution.duration",
+                    outcome,
+                    Duration.between(job.executionCreatedAt(), Instant.now()).toNanos());
     }
 
     private void logEvent(String event, IndexingJob job, Exception failure) {

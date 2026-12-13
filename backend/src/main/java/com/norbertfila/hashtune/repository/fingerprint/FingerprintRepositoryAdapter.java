@@ -1,6 +1,7 @@
 package com.norbertfila.hashtune.repository.fingerprint;
 
 import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -18,20 +19,34 @@ public class FingerprintRepositoryAdapter implements FingerprintRepository {
 
     private final SpringDataFingerprintRepository repository;
     private final JdbcTemplate jdbcTemplate;
+    private final PipelineTelemetry telemetry;
 
     @Override
     @Transactional
     public void replace(UUID trackId, List<FingerprintOccurrence> fingerprints) {
-        repository.deleteByTrackId(trackId);
-        jdbcTemplate.batchUpdate(
-                "INSERT INTO audio_fingerprints (hash, track_id, anchor_offset_ms) VALUES (?, ?, ?)",
-                fingerprints,
-                INSERT_BATCH_SIZE,
-                (statement, fingerprint) -> {
-                    statement.setLong(1, fingerprint.hash());
-                    statement.setObject(2, trackId);
-                    statement.setInt(3, fingerprint.anchorOffsetMs());
-                });
+        telemetry.measure("index", "fingerprint_delete", () -> {
+            repository.deleteByTrackId(trackId);
+            return null;
+        });
+        telemetry.measure(
+                "index",
+                "fingerprint_insert",
+                () -> jdbcTemplate.batchUpdate(
+                        "INSERT INTO audio_fingerprints (hash, track_id, anchor_offset_ms) VALUES (?, ?, ?)",
+                        fingerprints,
+                        INSERT_BATCH_SIZE,
+                        (statement, fingerprint) -> {
+                            statement.setLong(1, fingerprint.hash());
+                            statement.setObject(2, trackId);
+                            statement.setInt(3, fingerprint.anchorOffsetMs());
+                        }));
+        telemetry.afterCommit(() -> {
+            telemetry.amount("hashtune.fingerprint.persisted", "index", fingerprints.size());
+            telemetry.amount(
+                    "hashtune.fingerprint.batches",
+                    "index",
+                    (fingerprints.size() + INSERT_BATCH_SIZE - 1) / INSERT_BATCH_SIZE);
+        });
     }
 
     @Override

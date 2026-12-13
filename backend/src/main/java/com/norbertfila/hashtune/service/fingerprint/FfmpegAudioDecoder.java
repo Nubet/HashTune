@@ -3,6 +3,7 @@ package com.norbertfila.hashtune.service.fingerprint;
 import com.norbertfila.hashtune.configuration.AudioSafetyProperties;
 import com.norbertfila.hashtune.exceptions.ErrorCode;
 import com.norbertfila.hashtune.exceptions.audio.AudioInputRejectedException;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -26,21 +27,38 @@ final class FfmpegAudioDecoder {
     }
 
     DecodedAudio decode(InputStream audio) {
+        return decode(audio, "test", PipelineTelemetry.NOOP);
+    }
+
+    DecodedAudio decode(InputStream audio, String operation, PipelineTelemetry telemetry) {
         Path inputFile = null;
         try {
             inputFile = Files.createTempFile("hashtune-audio-", ".input");
-            Files.copy(audio, inputFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            validate(probe.inspect(inputFile));
+            Path file = inputFile;
+            telemetry.measure(
+                    operation,
+                    "audio_spool",
+                    () -> Files.copy(audio, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING));
+            AudioProbe.Result inspected = telemetry.measure(operation, "probe", () -> probe.inspect(file));
+            telemetry.measure(operation, "audio_validation", () -> {
+                validate(inspected);
+                return null;
+            });
 
-            Process process = new ProcessBuilder(command(inputFile))
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
-            byte[] pcmBytes = readProcessOutput(process);
-            int exitCode = process.exitValue();
-            if (exitCode != 0) {
-                throw new IllegalStateException("FFmpeg could not decode audio");
-            }
-            return Pcm16AudioDecoder.decode(pcmBytes, CanonicalAudioFormat.SAMPLE_RATE);
+            byte[] pcmBytes = telemetry.measure(operation, "ffmpeg", () -> {
+                Process process = new ProcessBuilder(command(file))
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .start();
+                byte[] output = readProcessOutput(process);
+                int exitCode = process.exitValue();
+                if (exitCode != 0) {
+                    throw new IllegalStateException("FFmpeg could not decode audio");
+                }
+                return output;
+            });
+            telemetry.amount("hashtune.audio.pcm.bytes", operation, pcmBytes.length);
+            return telemetry.measure(
+                    operation, "pcm", () -> Pcm16AudioDecoder.decode(pcmBytes, CanonicalAudioFormat.SAMPLE_RATE));
         } catch (IOException exception) {
             throw new IllegalStateException("Could not decode audio with FFmpeg", exception);
         } finally {

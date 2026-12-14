@@ -1,7 +1,6 @@
 package com.norbertfila.hashtune.repository.fingerprint;
 
 import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
-import com.norbertfila.hashtune.service.fingerprint.FingerprintProfile;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.util.Collection;
 import java.util.List;
@@ -15,7 +14,7 @@ public class RocksDbFingerprintRepository implements FingerprintRepository {
     private final JdbcTemplate jdbc;
     private final RocksFingerprintIndex index;
     private final FingerprintProjection projection;
-    private final FingerprintProfile profile;
+    private final String profileId;
     private final PipelineTelemetry telemetry;
 
     @Override
@@ -27,7 +26,7 @@ public class RocksDbFingerprintRepository implements FingerprintRepository {
         jdbc.update("""
             INSERT INTO fingerprint_index_metadata(track_id,profile_id,fingerprint_count,indexed_at)
             VALUES (?,?,?,CURRENT_TIMESTAMP)
-            """, trackId, profile.id(), fingerprints.size());
+            """, trackId, profileId, fingerprints.size());
         telemetry.afterCommit(() -> telemetry.amount("hashtune.fingerprint.persisted", "index", fingerprints.size()));
     }
 

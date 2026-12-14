@@ -1,6 +1,5 @@
 package com.norbertfila.hashtune.repository.fingerprint;
 
-import com.norbertfila.hashtune.service.fingerprint.FingerprintProfile;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.nio.file.Path;
 import java.util.UUID;
@@ -15,7 +14,7 @@ class FingerprintStorageConfiguration {
     @Bean(destroyMethod = "close")
     @DependsOnDatabaseInitialization
     RocksDbStore rocksDbStore(
-            JdbcTemplate jdbc, FingerprintProfile profile, @Value("${app.fingerprints.path}") Path path) {
+            JdbcTemplate jdbc, FingerprintProfileIdProvider profile, @Value("${app.fingerprints.path}") Path path) {
         var generations =
                 jdbc.queryForList("SELECT generation FROM fingerprint_generation WHERE singleton=1", UUID.class);
         if (!generations.isEmpty()) {
@@ -56,9 +55,9 @@ class FingerprintStorageConfiguration {
     RocksDbFingerprintRepository fingerprintRepository(
             JdbcTemplate jdbc,
             RocksFingerprintIndex index,
-            FingerprintProfile profile,
+            FingerprintProfileIdProvider profile,
             FingerprintProjection projection,
             PipelineTelemetry telemetry) {
-        return new RocksDbFingerprintRepository(jdbc, index, projection, profile, telemetry);
+        return new RocksDbFingerprintRepository(jdbc, index, projection, profile.id(), telemetry);
     }
 }

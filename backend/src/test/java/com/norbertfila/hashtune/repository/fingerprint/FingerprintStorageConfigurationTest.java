@@ -2,9 +2,7 @@ package com.norbertfila.hashtune.repository.fingerprint;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.norbertfila.hashtune.configuration.AudioProperties;
 import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
-import com.norbertfila.hashtune.service.fingerprint.FingerprintProfile;
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.nio.file.Path;
 import java.util.List;
@@ -42,11 +40,14 @@ class FingerprintStorageConfigurationTest {
                 .withBean(JdbcTemplate.class, () -> jdbc)
                 .withBean(PipelineTelemetry.class, () -> PipelineTelemetry.NOOP)
                 .withBean(DataSourceTransactionManager.class, () -> new DataSourceTransactionManager(source))
-                .withBean(FingerprintProfile.class, () -> new FingerprintProfile(new AudioProperties()));
+                .withBean(FingerprintProfileIdProvider.class, () -> () -> "test-profile");
         var catalog = runner.withPropertyValues("app.fingerprints.path=" + path);
         catalog.run(context -> {
             assertThat(context).hasSingleBean(FingerprintRepository.class);
             context.getBean(FingerprintRepository.class).replace(track, List.of(new FingerprintOccurrence(10, 23)));
+            assertThat(jdbc.queryForObject(
+                            "SELECT profile_id FROM fingerprint_index_metadata WHERE track_id=?", String.class, track))
+                    .isEqualTo("test-profile");
         });
         runner.withPropertyValues("app.fingerprints.path=" + path.resolve("missing"))
                 .run(context -> assertThat(context).hasFailed());

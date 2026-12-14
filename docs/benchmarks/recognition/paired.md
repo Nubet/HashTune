@@ -1,4 +1,6 @@
-# Paired recognition protocol v1
+# Paired recognition protocol v2
+
+The historical v1 archive records application process times only. Its collector checked the database container restart before each trial. A database restart during a trial cannot be ruled out from those files. The analyzer warns on this gap. Use v2 for new measurements.
 
 The decision is RocksDB with Zstandard and delta encoding. This protocol measures the effect of replacing the PostgreSQL fingerprint store. The primary metrics are warm HTTP p95 and exact source ID parity. Report cold latency, song accuracy, false positives, stage times, throughput and disk use separately. Predeclare the matrix and exclusions before running it.
 
@@ -74,7 +76,7 @@ Repeat with the candidate stack, `--storage rocksdb` and a new filename such as 
 1. **Cold first wave.** Restart the database and application before each trial. Verify new process start times and wait for the context endpoint. Send one request per worker from a rotating seeded permutation. Workers share a cache and starts can overlap. This measures the first recognition wave after startup checks. JVM compilation, startup reads and context queries may affect it. OS and Docker caches remain active. Service startup time is excluded.
 2. **Warm-up.** Send one complete seeded pass at the target concurrency. Keep these records but exclude them from statistics.
 3. **Warm workload.** Run each full shuffled pass with the same worker limit, no think time and no retries. Warm describes prior exposure to the workload. It does not guarantee all pages fit in memory.
-4. **Validation.** Read context again and collect per-trace stage logs outside the timed interval. Pass `--grafana` for Loki or omit it to use structured Docker console logs. Use the same source for both stores. A failed request, lost trace, changed process, changed input or unstable server invalidates the run. Retain the partial file. Correct the cause and repeat the entire cell. Never remove individual slow requests.
+4. **Validation.** Read context again and collect per-trace stage logs outside the timed interval. Pass `--grafana` for Loki or omit it to use structured Docker console logs. Use the same source for both stores. Check the application start time and PostgreSQL `pg_postmaster_start_time()` at both boundaries of every trial. The DB container needs local `psql` access to the postgres database as POSTGRES_USER (default postgres). The analyzer requires matching reset and end times for each process within a trial and distinct starts across trials. A failed request, lost trace, changed process, changed input or unstable server invalidates the run. Retain the partial file. Correct the cause and repeat the entire cell. Never remove individual slow requests.
 
 ## Analyze offline
 

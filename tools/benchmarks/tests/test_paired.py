@@ -65,7 +65,7 @@ class PairedTest(unittest.TestCase):
         self.args.plan.write_text(json.dumps(plan))
         self.args.environment.write_text('{"host":"fixture"}')
 
-    def collect(self, missing=False):
+    def collect(self, missing=False, db_times=(10, 10, 20, 20)):
         def request(url, *args, **kwargs):
             if url.endswith(paired.CONTEXT):
                 return deepcopy(self.ctx)
@@ -83,9 +83,29 @@ class PairedTest(unittest.TestCase):
         with (patch.dict(os.environ, HASHTUNE_ADMIN_TOKEN="test-only"),
               patch.object(paired.api, "request_json", side_effect=request),
               patch.object(paired.api, "collect_diagnostics", side_effect=diagnostics),
+              patch.object(paired, "database_start", side_effect=db_times),
               patch.object(paired, "reset", side_effect=restart)):
             paired.collect(self.args)
         return analyze.load(self.args.output)
+
+    def test_database_restart_aborts_collection(self):
+        with self.assertRaisesRegex(RuntimeError, "Database restarted"):
+            self.collect(db_times=(10, 11))
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            analyze.load(self.args.output)
+
+    def test_analyzer_checks_both_database_boundaries(self):
+        self.collect()
+        events = [json.loads(line) for line in self.args.output.read_text().splitlines()]
+        end = next(row for row in events if row["type"] == "end")
+        for value in (11, None):
+            if value is None:
+                del end["database_started_us"]
+            else:
+                end["database_started_us"] = value
+            self.args.output.write_text("\n".join(map(json.dumps, events)))
+            with self.assertRaisesRegex(ValueError, "database reset"):
+                analyze.load(self.args.output)
 
     def test_roundtrip_excludes_warmup_and_detects_new_false_positive(self):
         before = self.collect()

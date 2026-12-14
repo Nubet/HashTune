@@ -46,6 +46,13 @@ def inspect(name):
     return container
 
 
+def database_start(db):
+    container = inspect(db)
+    return int(docker("exec", container["Id"], "sh", "-c",
+                      'exec psql -XAt -U "${POSTGRES_USER:-postgres}" -d postgres '
+                      '-c "SELECT (extract(epoch FROM pg_postmaster_start_time()) * 1000000)::bigint"'))
+
+
 def reset(app, db, context, previous):
     # Restart only explicitly labelled containers. Pin IDs before changing anything.
     backend, database = inspect(app), inspect(db)
@@ -114,7 +121,7 @@ def collect(args):
                     passes=args.passes, samples=len(samples), timeout=60, reset="docker-restart-v1")
     workload["timings"] = "loki" if args.grafana else "docker"
     runner = hashlib.sha256(Path(__file__).read_bytes() + Path(api.__file__).read_bytes()).hexdigest()
-    header = dict(type="run", schema="paired-http-v1", context=fixed, dataset_id=digest, runner=runner,
+    header = dict(type="run", schema="paired-http-v2", context=fixed, dataset_id=digest, runner=runner,
                   environment=environment, scoring=api.SCORING, workload=workload,
                   client=[platform.platform(), platform.python_version()],
                   started=datetime.now(timezone.utc).isoformat())
@@ -124,7 +131,9 @@ def collect(args):
             current = reset(args.app, args.db, context, previous)
             if signature(current) != fixed:
                 raise RuntimeError("Context changed on restart")
-            api.write_json(output, dict(type="reset", trial=trial, resources=current["resources"]))
+            db_start = database_start(args.db)
+            api.write_json(output, dict(type="reset", trial=trial, resources=current["resources"],
+                                        database_started_us=db_start))
             measured = []
             with ThreadPoolExecutor(args.workers) as pool:
                 for phase, number, order in schedule(samples, args.seed, trial, args.workers, args.passes):
@@ -154,7 +163,11 @@ def collect(args):
                                             engine=row.get("engine", {}), stages=row.get("stages_ms", {})))
             if any(not set(STAGES).issubset(r.get("engine", {})) for r in measured):
                 raise RuntimeError("Missing stage timings; check trace sampling and Loki")
-            api.write_json(output, dict(type="end", trial=trial, resources=previous["resources"]))
+            db_end = database_start(args.db)
+            api.write_json(output, dict(type="end", trial=trial, resources=previous["resources"],
+                                        database_started_us=db_end))
+            if db_end != db_start:
+                raise RuntimeError("Database restarted during trial")
         if api.load_dataset(args.dataset)[1] != digest:
             raise RuntimeError("Dataset changed during collection")
         api.write_json(output, {"type": "complete"})

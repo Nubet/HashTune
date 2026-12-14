@@ -1,8 +1,9 @@
-"""Validate and compare immutable paired-http-v1 observations offline."""
+"""Validate and compare immutable paired HTTP observations offline."""
 
 import argparse
 import json
 import statistics
+import warnings
 from collections import defaultdict
 from pathlib import Path
 
@@ -17,7 +18,7 @@ def key(row):
 def load(path):
     with path.open(encoding="utf-8") as source:
         header, *events = (json.loads(line) for line in source)
-    if (header["schema"] != "paired-http-v1" or header["scoring"] != api.SCORING
+    if (header["schema"] not in ("paired-http-v1", "paired-http-v2") or header["scoring"] != api.SCORING
             or not events or events[-1]["type"] != "complete"):
         raise ValueError(f"Incomplete or incompatible run: {path}")
     signature(header["context"])
@@ -30,12 +31,19 @@ def load(path):
             expected[trial, "warm", number] = w["samples"]
     rows, timings, durations = {}, {}, {}
     starts, ends = {}, {}
+    db_starts, db_ends = {}, {}
     for event in events:
         if event["type"] in ("reset", "end"):
             processes = starts if event["type"] == "reset" else ends
             if event["trial"] in processes:
                 raise ValueError("Duplicate process diagnostic")
             processes[event["trial"]] = event["resources"]["processStartedAt"]
+            if "database_started_us" in event:
+                value = event["database_started_us"]
+                if type(value) is not int or value <= 0:
+                    raise ValueError("Invalid database start time")
+                database = db_starts if event["type"] == "reset" else db_ends
+                database[event["trial"]] = value
         elif event["type"] == "request":
             if key(event) in rows or event["outcome"] == "error":
                 raise ValueError("Duplicate or failed request")
@@ -53,6 +61,10 @@ def load(path):
     if (starts != ends or set(starts) != set(range(w["trials"]))
             or len(set(starts.values())) != w["trials"]):
         raise ValueError("Unverified process reset or unexpected restart")
+    if header["schema"] == "paired-http-v1" and not db_starts and not db_ends:
+        warnings.warn("Historical v1 run lacks database restart diagnostics", RuntimeWarning)
+    elif db_starts != db_ends or db_starts.keys() != starts.keys() or len(set(db_starts.values())) != w["trials"]:
+        raise ValueError("Unverified database reset or unexpected restart")
     if durations.keys() != expected.keys() or rows.keys() != {
         (*batch, i) for batch, count in expected.items() for i in range(count)
     }:

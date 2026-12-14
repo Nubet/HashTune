@@ -54,10 +54,10 @@ VACUUM (FREEZE, ANALYZE) audio_fingerprints;
 CHECKPOINT;
 ```
 
-For the baseline build use Git commit `fdb4aab8bc8b14668f4560e5169a3a56b810f320`, which retains the PostgreSQL adapter and exposes the storage mode. This is a replay reference, not a claim about the original HTTP binary. Run the collector from the current checkout against both builds. For a storage-only comparison build both arms from the reference revision (Spring Boot 4.1.1, RocksDB JNI 9.11.2). Set `BUILD_REVISION` to the actual SHA at build time. For a later candidate record its SHA and disclose any other application changes.
+For the measured baseline use `b1d482de4640d3b32e882272234c39cd45513c9d` (Spring Boot 4.1.1). Set `BUILD_REVISION` to the actual SHA at build time. Use the same collector for both builds. The [paired report](results/2026-12-14-paired.md) records the exact build pair, fixture cloning, direct Docker logging and fixed arm order used on 14 December. Follow that report to reproduce the measurements. The general design below also describes options for future runs.
 
 - Use the spectral engine, benchmark and observability profiles, 100% trace sampling, Loki via Grafana and a dedicated admin identity. Keep both arms on the same host and run one at a time. Disable normal traffic and indexing.
-- Set `FINGERPRINT_MODE=postgres` for the baseline. For the other database initialize once in `shadow` mode with `FINGERPRINT_INITIALIZE=true` and an empty persistent `FINGERPRINT_PATH`. Stop after backfill, set initialization to false and use `rocksdb` on every measured start. A PostgreSQL-mode startup clears the rollback generation. Never share that database between arms.
+- Use the archived SQL build for the baseline. For the dedicated RocksDB-only build follow the [fixture procedure](results/2026-12-14-paired.md#fixture-preparation). Only the historical binary supports storage modes. Never point it at a live RocksDB application database.
 - Label **only** the disposable backend and database containers `hashtune.benchmark=isolated`. Both require persistent volumes across restarts. Confirm the local API and the named DB belong to this stack. The runner checks labels and start times but cannot infer database routing.
 - Set `HASHTUNE_ADMIN_TOKEN` in the environment. Use the same private environment JSON for both arms. Record CPU, RAM, disks, OS, Docker and image versions, CPU and memory limits, JVM flags, FFmpeg, PostgreSQL version and settings, RocksDB version and options, telemetry, token limits, background load and fixture checksums. Exclude credentials. The server also supplies runtime, actual revision, profile, matching settings, index identity and resource counters.
 
@@ -74,7 +74,7 @@ Repeat with the candidate stack, `--storage rocksdb` and a new filename such as 
 1. **Cold first wave.** Restart the database and application before each trial. Verify new process start times and wait for the context endpoint. Send one request per worker from a rotating seeded permutation. Workers share a cache and starts can overlap. This measures the first recognition wave after startup checks. JVM compilation, startup reads and context queries may affect it. OS and Docker caches remain active. Service startup time is excluded.
 2. **Warm-up.** Send one complete seeded pass at the target concurrency. Keep these records but exclude them from statistics.
 3. **Warm workload.** Run each full shuffled pass with the same worker limit, no think time and no retries. Warm describes prior exposure to the workload. It does not guarantee all pages fit in memory.
-4. **Validation.** Read context again and collect per-trace stage logs outside the timed interval. A failed request, lost trace, changed process, changed input or unstable server invalidates the run. Retain the partial file. Correct the cause and repeat the entire cell. Never remove individual slow requests.
+4. **Validation.** Read context again and collect per-trace stage logs outside the timed interval. Pass `--grafana` for Loki or omit it to use structured Docker console logs. Use the same source for both stores. A failed request, lost trace, changed process, changed input or unstable server invalidates the run. Retain the partial file. Correct the cause and repeat the entire cell. Never remove individual slow requests.
 
 ## Analyze offline
 

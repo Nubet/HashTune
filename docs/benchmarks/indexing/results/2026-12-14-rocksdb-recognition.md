@@ -1,5 +1,8 @@
 # Recognition and continuous writes
 
+This historical experiment uses the test code at Git revision `b1d482d`.
+See the [paired HTTP report](../../recognition/results/2026-12-14-paired.md) for the application comparison.
+
 14 December 2026 · HashTune · RocksDB 9.11.2 with Zstd and delta encoding
 
 ## Why

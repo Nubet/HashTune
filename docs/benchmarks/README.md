@@ -2,6 +2,9 @@
 
 ## Architecture report
 
+Start with the [14 December paired HTTP results](recognition/results/2026-12-14-paired.md)
+for the measured change, raw observations, storage costs and replay instructions.
+
 Use the [paired HTTP protocol](recognition/paired.md) for all new PostgreSQL
 and RocksDB comparisons. It pins the reference build and private fixtures,
 defines cold and warm runs, and separates raw observations from analysis.

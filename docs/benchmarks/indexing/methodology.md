@@ -20,7 +20,7 @@ Use the [paired HTTP protocol](../recognition/paired.md) for recognition.
 
 | Setting | Value |
 | --- | --- |
-| Initial data | Empty PostgreSQL and RustFS volumes in a dedicated Docker project |
+| Initial data | Empty PostgreSQL, RocksDB and RustFS volumes in a dedicated Docker project |
 | Input | AAC/M4A files, sorted and shuffled with seed 813 |
 | Profiles | observability, benchmark |
 | Indexing pool | 1 worker |
@@ -76,8 +76,10 @@ Use a new output directory for each run. The default host disk reserve is 15 GiB
 Check the Docker data disk separately. The host reserve does not measure free
 space inside the Docker VM.
 
-7. Check summary.json after the run. Confirm that actual fingerprint rows equal
-   the metadata total. Report interruptions and failures. Do not extrapolate a
+7. Check summary.json after the run. For the archived SQL build compare actual
+   rows with metadata. For RocksDB, `actual_fingerprints` is null. Compare
+   metadata with indexing logs and verify lookups after restart. Metadata
+   alone does not establish index correctness. Report interruptions and failures. Do not extrapolate a
    short run into an hourly result.
 
 ## Output
@@ -102,8 +104,10 @@ Do not use unknown as a version identifier.
 
 | Measurement | Scope |
 | --- | --- |
-| pg_table_size | Fingerprint table and auxiliary storage |
-| pg_indexes_size | Fingerprint indexes |
+| pg_table_size and pg_indexes_size | Historical SQL table and indexes only |
+| rocks_allocated_bytes | Allocated space under FINGERPRINT_PATH including WAL and logs |
+| projection_bytes | SQL mapping, generation and recovery tables with indexes |
+| fingerprint_metadata_bytes | SQL profile and count metadata in both builds |
 | pg_database_size | Entire application database |
 | PostgreSQL volume allocation | Database files, WAL, and other PostgreSQL data |
 | WAL bytes | Current reusable allocation, not cumulative writes |

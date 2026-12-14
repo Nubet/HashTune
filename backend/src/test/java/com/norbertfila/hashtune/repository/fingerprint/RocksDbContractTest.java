@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.norbertfila.hashtune.configuration.AudioProperties;
 import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
 import com.norbertfila.hashtune.service.fingerprint.FingerprintProfile;
+import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
@@ -42,7 +43,8 @@ class RocksDbContractTest extends FingerprintRepositoryContract {
         store = new RocksDbStore(path, "test", true);
         var index = new RocksFingerprintIndex(store);
         projection = new FingerprintProjection(jdbc, index);
-        repo = new RocksDbFingerprintRepository(jdbc, index, projection, new FingerprintProfile(new AudioProperties()));
+        repo = new RocksDbFingerprintRepository(
+                jdbc, index, projection, new FingerprintProfile(new AudioProperties()), PipelineTelemetry.NOOP);
     }
 
     @AfterEach

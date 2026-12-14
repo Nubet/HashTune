@@ -27,8 +27,6 @@ services:
       S3_SECRET_KEY: hashtune-secret
       RETAIN_LIBRARY_AUDIO: "false"
       AUDIO_ENGINE: spectral
-      FINGERPRINT_MODE: "${FINGERPRINT_MODE:-postgres}"
-      FINGERPRINT_INITIALIZE: "${FINGERPRINT_INITIALIZE:-false}"
       FINGERPRINT_PATH: /var/lib/hashtune/fingerprints
       FFMPEG_BINARY: ffmpeg
       INDEXING_WORKER_ENABLED: "true"
@@ -59,7 +57,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - hashtune-postgres:/var/lib/postgresql/data
+      - hashtune-catalog:/var/lib/postgresql/data
 
   rustfs:
     image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
@@ -76,5 +74,5 @@ services:
 
 volumes:
   hashtune-fingerprints:
-  hashtune-postgres:
+  hashtune-catalog:
   hashtune-rustfs:

@@ -1,6 +1,7 @@
 package com.norbertfila.hashtune.repository.fingerprint;
 
 import com.norbertfila.hashtune.telemetry.PipelineTelemetry;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,8 +28,9 @@ class FingerprintStorageConfiguration {
                 """, Boolean.class))) {
             throw new IllegalStateException("Missing RocksDB generation for a populated catalog");
         }
-        var generation = UUID.randomUUID();
-        var store = new RocksDbStore(path, profile.id() + generation, true);
+        boolean create = Files.notExists(path.resolve("CURRENT"));
+        var generation = create ? UUID.randomUUID() : RocksDbStore.initialGeneration(path, profile.id());
+        var store = new RocksDbStore(path, profile.id() + generation, create);
         try {
             jdbc.update("INSERT INTO fingerprint_generation(singleton,generation) VALUES (1,?)", generation);
             return store;

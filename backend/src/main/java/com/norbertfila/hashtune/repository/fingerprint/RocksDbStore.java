@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import org.rocksdb.ColumnFamilyDescriptor;
 import org.rocksdb.ColumnFamilyHandle;
 import org.rocksdb.ColumnFamilyOptions;
@@ -32,6 +33,25 @@ final class RocksDbStore implements AutoCloseable {
     final ColumnFamilyHandle metadata;
     final ColumnFamilyHandle postings;
     final ColumnFamilyHandle tracks;
+
+    // A crash can leave a newly created index without its SQL generation row.
+    static UUID initialGeneration(Path directory, String profile) {
+        try (var db = RocksDB.openReadOnly(directory.toString());
+                var iterator = db.newIterator()) {
+            iterator.seekToFirst();
+            if (!iterator.isValid() || !Arrays.equals(iterator.key(), "profile".getBytes(StandardCharsets.UTF_8)))
+                throw new IllegalStateException("Missing initial fingerprint profile");
+            String version = new String(iterator.value(), StandardCharsets.UTF_8);
+            iterator.next();
+            iterator.status();
+            String prefix = "v1/" + profile;
+            if (iterator.isValid() || !version.startsWith(prefix))
+                throw new IllegalStateException("Expected an empty fingerprint index with the current profile");
+            return UUID.fromString(version.substring(prefix.length()));
+        } catch (RocksDBException | IllegalArgumentException e) {
+            throw new IllegalStateException("Cannot resume fingerprint initialization", e);
+        }
+    }
 
     RocksDbStore(Path directory, String profile, boolean create) {
         this(directory, profile, create, null);

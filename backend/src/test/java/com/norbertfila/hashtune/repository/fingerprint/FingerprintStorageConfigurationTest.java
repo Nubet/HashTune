@@ -42,8 +42,14 @@ class FingerprintStorageConfigurationTest {
                 .withBean(DataSourceTransactionManager.class, () -> new DataSourceTransactionManager(source))
                 .withBean(FingerprintProfileIdProvider.class, () -> () -> "test-profile");
         var catalog = runner.withPropertyValues("app.fingerprints.path=" + path);
+        catalog.run(context -> assertThat(context).hasSingleBean(FingerprintRepository.class));
+        UUID generation = jdbc.queryForObject("SELECT generation FROM fingerprint_generation", UUID.class);
+        // Simulate interruption between RocksDB creation and committing the SQL generation.
+        jdbc.update("DELETE FROM fingerprint_generation");
         catalog.run(context -> {
             assertThat(context).hasSingleBean(FingerprintRepository.class);
+            assertThat(jdbc.queryForObject("SELECT generation FROM fingerprint_generation", UUID.class))
+                    .isEqualTo(generation);
             context.getBean(FingerprintRepository.class).replace(track, List.of(new FingerprintOccurrence(10, 23)));
             assertThat(jdbc.queryForObject(
                             "SELECT profile_id FROM fingerprint_index_metadata WHERE track_id=?", String.class, track))
@@ -62,5 +68,7 @@ class FingerprintStorageConfigurationTest {
         jdbc.update("DELETE FROM fingerprint_generation");
         runner.withPropertyValues("app.fingerprints.path=" + path.resolve("other"))
                 .run(context -> assertThat(context).hasFailed());
+        jdbc.update("DELETE FROM fingerprint_projection");
+        catalog.run(context -> assertThat(context).hasFailed());
     }
 }

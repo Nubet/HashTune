@@ -17,7 +17,15 @@ class AudioProbeTest {
     }
 
     @Test
-    void rejectsOutputWithoutAudioOrDuration() {
+    void acceptsAudioWithUnknownDuration() {
+        AudioProbe.Result result =
+                AudioProbe.parseOutput("codec_type=audio\nformat_name=matroska,webm\nduration=N/A\n");
+        assertThat(result.durationMs()).isNegative();
+        assertThat(result.containerNames()).contains("webm");
+    }
+
+    @Test
+    void rejectsOutputWithoutAudio() {
         assertThatThrownBy(() -> AudioProbe.parseOutput("format_name=mp3\nduration=N/A\n"))
                 .isInstanceOf(AudioInputRejectedException.class)
                 .hasMessage("Audio must contain a supported audio stream");

@@ -56,6 +56,13 @@ final class FfmpegAudioDecoder {
                 }
                 return output;
             });
+            long decodedDurationMs = pcmBytes.length
+                    * 1_000L
+                    / (CanonicalAudioFormat.SAMPLE_RATE * CanonicalAudioFormat.CHANNEL_COUNT * 2L);
+            if (decodedDurationMs > safetyProperties.getMaxDurationMs()) {
+                throw new AudioInputRejectedException(
+                        ErrorCode.AUDIO_DURATION_TOO_LONG, "Audio exceeds the maximum allowed duration");
+            }
             telemetry.amount("hashtune.audio.pcm.bytes", operation, pcmBytes.length);
             return telemetry.measure(
                     operation,

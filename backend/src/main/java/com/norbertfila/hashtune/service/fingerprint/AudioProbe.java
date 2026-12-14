@@ -78,7 +78,7 @@ final class AudioProbe {
                 }
             }
         }
-        if (!hasAudio || durationSeconds <= 0) {
+        if (!hasAudio || durationSeconds == 0) {
             throw unsupportedFormat();
         }
         return new Result(containerNames, Math.round(durationSeconds * 1_000));
@@ -86,7 +86,8 @@ final class AudioProbe {
 
     private static double parseDuration(String value) {
         try {
-            return Double.parseDouble(value.trim());
+            double duration = Double.parseDouble(value.trim());
+            return Double.isFinite(duration) && duration >= 0 ? duration : -1;
         } catch (NumberFormatException ignored) {
             return -1;
         }

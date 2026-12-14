@@ -3,8 +3,9 @@ package com.norbertfila.hashtune.repository.fingerprint;
 import com.norbertfila.hashtune.entity.fingerprint.FingerprintOccurrence;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,7 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 final class FingerprintProjection {
     private final JdbcTemplate jdbc;
     private final RocksFingerprintIndex index;
-    private final Set<UUID> failed = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> failed = new ConcurrentHashMap<>();
 
     FingerprintProjection(JdbcTemplate jdbc, RocksFingerprintIndex index) {
         this.jdbc = jdbc;
@@ -76,28 +77,33 @@ final class FingerprintProjection {
 
     private synchronized void apply(UUID track, Change change) {
         try {
-            if (index.revision(track) < change.revision) {
+            long stored = index.revision(track);
+            if (stored < change.revision) {
+                if (change.payload == null) throw new IllegalStateException("Missing fingerprint update for " + track);
                 var data = ByteBuffer.wrap(change.payload);
                 var entries = new ArrayList<FingerprintOccurrence>(data.remaining() / 8);
                 while (data.hasRemaining()) entries.add(new FingerprintOccurrence(data.getInt(), data.getInt()));
                 index.apply(track, change.id, change.revision, entries);
+                stored = change.revision;
             }
-            failed.remove(track);
+            Long required = failed.get(track);
+            if (required != null && stored >= required) failed.remove(track, required);
         } catch (RuntimeException failure) {
-            failed.add(track);
+            failed.merge(track, change.revision, Math::max);
             throw failure;
         }
     }
 
     @Scheduled(fixedDelayString = "${app.fingerprints.retry-ms:5000}")
     public void recover() {
-        var pending = jdbc.query(
+        var pending = new LinkedHashSet<>(jdbc.query(
                 "SELECT track_id FROM fingerprint_projection WHERE pending IS NOT NULL",
-                (row, n) -> row.getObject(1, UUID.class));
+                (row, n) -> row.getObject(1, UUID.class)));
+        pending.addAll(failed.keySet());
         for (var track : pending) {
             var change = load(track);
-            if (change.payload == null) continue;
             apply(track, change);
+            if (change.payload == null) continue;
             jdbc.update(
                     "UPDATE fingerprint_projection SET pending=NULL WHERE track_id=? AND revision=?",
                     track,

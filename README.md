@@ -23,6 +23,8 @@ for `UP`.
 
 ### 2. Add music
 
+The default local setup supports imports without a token.
+
 Start with a few songs. Replace the path below with your music folder.
 The tool reads FLAC, M4A, MP4, and AAC files.
 
@@ -64,6 +66,85 @@ The [Compose file](devenv/compose.yaml) sets the local defaults.
 
 If you change the API port, update `BACKEND_URL` and pass the new URL to
 the import tool with `--backend`.
+
+## Authentication
+
+The default Compose setup uses a local identity with admin access. It does not
+need a Supabase project or an access token. Use it for local development.
+
+| Mode | Backend settings | Import access |
+| --- | --- | --- |
+| Local development | `IDENTITY_PROVIDER_ENABLED=false`, `IDENTITY_PROVIDER_DEVELOPMENT_FALLBACK_ENABLED=true` | No token needed. |
+| Supabase sign-in | `IDENTITY_PROVIDER_ENABLED=true`, `IDENTITY_PROVIDER_DEVELOPMENT_FALLBACK_ENABLED=false` | Admin user access token needed. |
+
+Exactly one mode must be enabled. For a local web run, leave the
+`NEXT_PUBLIC_SUPABASE_*` values unset in `frontend/.env.local` and restart
+Next.js. The backend uses one shared local identity for history and rate limits.
+
+For a setup with user sign-in, Supabase handles authentication. HashTune keeps its app data in local PostgreSQL and
+stores fingerprints in RocksDB. Set up a Supabase project with anonymous sign-in
+and email sign-in enabled.
+
+Create `frontend/.env.local` with your project URL and publishable key.
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
+```
+
+In `devenv/compose.yaml`, set these values under `backend.environment`.
+
+```yaml
+IDENTITY_PROVIDER_ENABLED: "true"
+IDENTITY_PROVIDER_DEVELOPMENT_FALLBACK_ENABLED: "false"
+IDENTITY_PROVIDER_ISSUER_URI: https://<project-ref>.supabase.co/auth/v1
+IDENTITY_PROVIDER_JWK_SET_URI: https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
+IDENTITY_PROVIDER_AUDIENCE: authenticated
+```
+
+The backend accepts ES256 tokens. Use an ES256 signing key in Supabase.
+Restart the frontend and run the Compose start command again after these changes.
+Compose does not load `backend/.env` into the container by default.
+
+### Admin access
+
+Create an email user in Supabase. Set its trusted `app_metadata.role` to `admin`
+through the Supabase dashboard or Admin API. A Custom Access Token hook must copy
+this value into a top-level `roles` claim. Run this SQL in the Supabase SQL Editor.
+
+```sql
+create or replace function public.custom_access_token_hook(event jsonb)
+returns jsonb language plpgsql stable as $$
+declare claims jsonb := event->'claims';
+begin
+  claims := jsonb_set(claims, '{roles}',
+    case when claims->'app_metadata'->>'role' = 'admin'
+      then '["admin"]'::jsonb else '[]'::jsonb end, true);
+  return jsonb_build_object('claims', claims);
+end;
+$$;
+grant usage on schema public to supabase_auth_admin;
+grant execute on function public.custom_access_token_hook(jsonb) to supabase_auth_admin;
+revoke execute on function public.custom_access_token_hook(jsonb) from anon, authenticated, public;
+```
+
+Enable this function under **Authentication → Hooks → Custom Access Token**.
+Sign in again to get a new token. The backend checks `roles: ["admin"]` for
+imports and other admin actions.
+
+Pass the user's access token to the import tool through `HASHTUNE_ACCESS_TOKEN`.
+This applies only when JWT authentication is enabled.
+
+```powershell
+$env:HASHTUNE_ACCESS_TOKEN = "<admin user access token>"
+```
+
+A publishable key does not grant admin access. Never put a service role key in
+the frontend or Git.
+
+> [!IMPORTANT]
+> In Supabase mode, imports need a user token with the admin role.
+> In local development mode, the API grants admin access without a token.
 
 ## Project guide
 

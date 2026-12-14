@@ -31,8 +31,11 @@ def snapshot(args):
     database = sql(args.db, """
         SELECT json_build_object(
           'database_bytes',pg_database_size(current_database()),
-          'fingerprint_table_bytes',pg_table_size('audio_fingerprints'),
-          'fingerprint_indexes_bytes',pg_indexes_size('audio_fingerprints'),
+          'fingerprint_table_bytes',pg_table_size(to_regclass('audio_fingerprints')),
+          'fingerprint_indexes_bytes',pg_indexes_size(to_regclass('audio_fingerprints')),
+          'fingerprint_metadata_bytes',pg_total_relation_size('fingerprint_index_metadata'),
+          'projection_bytes',pg_total_relation_size(to_regclass('fingerprint_projection'))
+              + pg_total_relation_size(to_regclass('fingerprint_generation')),
           'known_fingerprints',(SELECT coalesce(sum(fingerprint_count),0) FROM fingerprint_index_metadata),
           'indexed_audio_seconds',(SELECT coalesce(sum(duration_ms),0)/1000.0 FROM tracks WHERE status='INDEXED'),
           'tracks',(SELECT count(*) FROM tracks),
@@ -41,6 +44,10 @@ def snapshot(args):
           'busy',(SELECT count(*) FROM indexing_jobs WHERE status IN ('PENDING','PROCESSING')),
           'wal_bytes',(SELECT coalesce(sum(size),0) FROM pg_ls_waldir()))
     """)
+    if database["fingerprint_table_bytes"] is None:
+        usage = command("docker", "exec", args.api, "sh", "-c",
+                        'du -sk "${FINGERPRINT_PATH:-./data/fingerprints}"')
+        database["rocks_allocated_bytes"] = int(usage.split()[0]) * 1024
     resources = command("docker", "exec", args.api, "sh", "-c",
                         "cat /sys/fs/cgroup/cpu.stat; echo MEMORY; cat /sys/fs/cgroup/memory.current")
     cpu, memory = resources.split("MEMORY")
@@ -174,16 +181,18 @@ def run(args):
 
 def finalize(args, header, rows, before, start, error):
     collection_errors = []
-    before["actual_fingerprints"] = 0
+    sql_index = header.get("context", {}).get("runtime", {}).get("fingerprintStorage", "postgres").lower() == "postgres"
+    before["actual_fingerprints"] = 0 if sql_index else None
     after = dict.fromkeys(before)
     try:
         after.update(snapshot(args))
     except Exception as failure:
         collection_errors.append(f"snapshot: {failure}")
-    try:
-        after.update(sql(args.db, "SELECT json_build_object('actual_fingerprints',count(*)) FROM audio_fingerprints"))
-    except Exception as failure:
-        collection_errors.append(f"fingerprint count: {failure}")
+    if sql_index:
+        try:
+            after.update(sql(args.db, "SELECT json_build_object('actual_fingerprints',count(*)) FROM audio_fingerprints"))
+        except Exception as failure:
+            collection_errors.append(f"fingerprint count: {failure}")
     known = after["known_fingerprints"]
     actual = after["actual_fingerprints"]
     if known is not None and actual is not None and known != actual:

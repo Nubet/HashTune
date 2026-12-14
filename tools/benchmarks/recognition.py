@@ -195,12 +195,15 @@ def validate_context(context):
 def recognize(base, token, sample, timeout):
     boundary = uuid4().hex
     trace_id = uuid4().hex
+    wav = sample["absolute"].read_bytes()
+    if "checksum" in sample and hashlib.sha256(wav).hexdigest() != sample["checksum"]:
+        raise ValueError("Audio changed after loading the dataset")
     body = (
         (
             f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="sample.wav"\r\n'
             "Content-Type: audio/wav\r\n\r\n"
         ).encode()
-        + sample["absolute"].read_bytes()
+        + wav
         + f"\r\n--{boundary}--\r\n".encode()
     )
     row = {key: value for key, value in sample.items() if key != "absolute"}
@@ -241,7 +244,8 @@ def recognize(base, token, sample, timeout):
             error=error.read(4096).decode("utf-8", errors="replace"),
         )
     except (OSError, ValueError, KeyError, TypeError) as error:
-        row.update(outcome="error", error=str(error))
+        row.update(outcome="error", error=str(error),
+                   timeout=isinstance(getattr(error, "reason", error), TimeoutError))
     row["latency_ms"] = (time.perf_counter_ns() - start) / 1e6
     return row
 
@@ -273,6 +277,7 @@ def summarize(rows):
         "wrong_match_rate": counts["wrong_match"] / positive if positive else None,
         "outcomes": dict(counts),
         "errors": counts["error"],
+        "timeouts": sum(bool(r.get("timeout")) for r in rows),
         "positive_accuracy": songs / positive if positive else None,
         "negative_false_positive_rate": counts["false_positive"] / negative
         if negative

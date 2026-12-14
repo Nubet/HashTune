@@ -292,8 +292,8 @@
     {
       "id": 12,
       "type": "timeseries",
-      "title": "Fingerprint table and indexes / bytes",
-      "description": "PostgreSQL physical size, sampled every minute. Use max across replicas. Includes legacy rows and database bloat; this is not just the current logical fingerprint count.",
+      "title": "Fingerprint storage / bytes",
+      "description": "RocksDB file lengths include WAL and logs. PostgreSQL counts the mapping, generation and recovery tables with indexes. Sampled once a minute.",
       "gridPos": {
         "x": 0,
         "y": 53,
@@ -307,13 +307,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hashtune_catalog_fingerprint_table_bytes)",
-          "legendFormat": "table bytes"
+          "expr": "max(hashtune_catalog_fingerprint_rocks_bytes)",
+          "legendFormat": "RocksDB files"
         },
         {
           "refId": "B",
-          "expr": "max(hashtune_catalog_fingerprint_index_bytes)",
-          "legendFormat": "index bytes"
+          "expr": "max(hashtune_catalog_fingerprint_projection_bytes)",
+          "legendFormat": "PostgreSQL mapping and recovery"
         }
       ]
     },

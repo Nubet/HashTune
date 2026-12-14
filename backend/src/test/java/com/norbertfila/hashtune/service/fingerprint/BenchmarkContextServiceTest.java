@@ -20,7 +20,6 @@ class BenchmarkContextServiceTest {
                 "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
         jdbc.execute("CREATE TABLE tracks (id UUID PRIMARY KEY, checksum VARCHAR(64), status VARCHAR(32))");
         jdbc.execute("CREATE TABLE indexing_jobs (status VARCHAR(32))");
-        jdbc.execute("CREATE TABLE audio_fingerprints (track_id UUID)");
         jdbc.execute(
                 "CREATE TABLE fingerprint_index_metadata (track_id UUID, profile_id VARCHAR(64), fingerprint_count BIGINT, indexed_at TIMESTAMP WITH TIME ZONE)");
         UUID track = UUID.randomUUID();

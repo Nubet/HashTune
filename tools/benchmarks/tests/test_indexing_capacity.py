@@ -10,6 +10,18 @@ from ..indexing_capacity import prepare, write_summary
 
 
 class CapacityTest(unittest.TestCase):
+    def test_rocks_capacity_does_not_count_retired_sql_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = argparse.Namespace(output=Path(directory), db="db", api="api", seconds=10)
+            header = {"run_id": "test", "manifest_entries": 0,
+                      "context": {"runtime": {"fingerprintStorage": "rocksdb"}}}
+            with (patch.object(capacity, "snapshot", return_value={"known_fingerprints": 4}),
+                  patch.object(capacity, "command"), patch.object(capacity, "sql") as sql):
+                result = capacity.finalize(args, header, [], {"known_fingerprints": 0}, 0, None)
+            sql.assert_not_called()
+            self.assertIsNone(result["after"]["actual_fingerprints"])
+            self.assertEqual(result["changes"]["known_fingerprints"], 4)
+
     def test_manifest_order_is_repeatable(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

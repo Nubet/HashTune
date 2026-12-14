@@ -34,9 +34,10 @@ public class SpectralAudioRecognitionEngine implements AudioRecognitionEngine {
             AudioProperties audioProperties,
             AudioSafetyProperties safetyProperties,
             FingerprintRepository fingerprints,
+            FingerprintProfile profile,
             PipelineTelemetry telemetry) {
         this.telemetry = telemetry;
-        profileId = new FingerprintProfile(audioProperties).id();
+        profileId = profile.id();
         this.storage = storage;
         this.decoder = new FfmpegAudioDecoder(
                 audioProperties.getFfmpegBinary(), safetyProperties.getFfprobeBinary(), safetyProperties);

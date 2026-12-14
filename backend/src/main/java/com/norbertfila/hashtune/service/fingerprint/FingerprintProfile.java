@@ -1,6 +1,7 @@
 package com.norbertfila.hashtune.service.fingerprint;
 
 import com.norbertfila.hashtune.configuration.AudioProperties;
+import com.norbertfila.hashtune.repository.fingerprint.FingerprintProfileIdProvider;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -10,7 +11,7 @@ import java.util.TreeMap;
 import org.springframework.stereotype.Component;
 
 @Component
-public class FingerprintProfile {
+public class FingerprintProfile implements FingerprintProfileIdProvider {
     // Increment when algorithm semantics change without a parameter change.
     public static final String ALGORITHM_VERSION = "spectral-v1";
     private final Map<String, Object> parameters;
@@ -39,6 +40,7 @@ public class FingerprintProfile {
         id = digest(values.toString());
     }
 
+    @Override
     public String id() {
         return id;
     }

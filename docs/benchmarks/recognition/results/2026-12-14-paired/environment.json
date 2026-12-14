@@ -1,0 +1,15 @@
+{
+  "host": "Windows 10 Pro, i5-12600KF, 64 GiB, NTFS, Docker Desktop Linux",
+  "docker": "28.1.1",
+  "cpu": 16,
+  "ram": "2 GiB API, JVM Xms128m Xmx1g",
+  "postgres": "17.12 Alpine, shared_buffers 128 MiB",
+  "minio": "RELEASE.2025-09-07T16-13-09Z",
+  "runtime": "7ccf12fb689fa6514e2c40d9c495d85d1c19e9a0601949c2d7fff974ad8a791a",
+  "telemetry": "structured console, DEBUG app, sampling 1",
+  "load": "local shared desktop, dedicated Docker network",
+  "fixture": "7d52e28de7e34821ee46ef614730e8e7ea4bc2c92d113e0fb68911f476bc0068",
+  "profile": "benchmark",
+  "rocksdb": "9.11.2 ZSTD delta",
+  "identity": "isolated, 4 concurrent"
+}

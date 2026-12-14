@@ -35,7 +35,6 @@ public class BenchmarkContextService {
                 SELECT t.id, t.checksum, t.status, m.profile_id, m.fingerprint_count, m.indexed_at
                 FROM tracks t LEFT JOIN fingerprint_index_metadata m ON m.track_id = t.id
                 WHERE t.status = 'INDEXED' OR m.track_id IS NOT NULL
-                    OR EXISTS (SELECT 1 FROM audio_fingerprints f WHERE f.track_id = t.id)
                 ORDER BY t.id
                 """, (RowCallbackHandler) row -> {
             String id = row.getString("profile_id");
@@ -64,6 +63,8 @@ public class BenchmarkContextService {
                 "SELECT COUNT(*) FROM indexing_jobs WHERE status IN ('PENDING', 'PROCESSING')", Long.class);
         BuildProperties properties = build.getIfAvailable();
         Map<String, Object> runtime = Map.of(
+                "fingerprintStorage",
+                "rocksdb",
                 "java",
                 System.getProperty("java.version"),
                 "os",

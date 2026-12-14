@@ -14,10 +14,12 @@ def public_event(event):
     if event["type"] not in ("request", "warmup"):
         return event
     row = {k: event[k] for k in (
-        "type", "trial", "phase", "batch", "sequence", "preset", "trace_id", "path", "checksum",
+        "type", "trial", "phase", "batch", "sequence", "preset", "trace_id", "checksum",
         "expected_track_id", "expected_no_match", "source_start_ms", "duration_ms", "outcome",
         "offset_error_ms", "latency_ms", "started_at_ns"
     ) if k in event}
+    if "path" in event:
+        row["path"] = analyze.clip_id(event["path"])
     response = event["response"]
     row["response"] = {k: response.get(k) for k in ("status", "confidence", "matchedAtMs")}
     if response.get("track"):

@@ -26,10 +26,13 @@ class PublicationTest(unittest.TestCase):
 
     def test_retains_timing_and_identity_without_track_metadata(self):
         for kind in ("request", "warmup"):
-            event = dict(type=kind, latency_ms=123, artist="private",
+            event = dict(type=kind, latency_ms=123, artist="private", path="private/artist - title.wav",
                          response=dict(track=dict(id="winner", title="private"), matchedAtMs=43))
             row = publish.public_event(event)
             self.assertNotIn("private", json.dumps(row))
+            self.assertRegex(row["path"], r"^clip-[0-9a-f]{64}$")
+            self.assertEqual(row["path"], analyze.clip_id(event["path"]))
+            self.assertEqual(row["path"], analyze.clip_id(row["path"]))
             self.assertEqual(row["latency_ms"], 123)
             self.assertEqual(row["response"]["track"], {"id": "winner"})
             self.assertEqual(row["response"]["matchedAtMs"], 43)
@@ -130,7 +133,10 @@ class PairedTest(unittest.TestCase):
         self.assertEqual(report["warm"]["baseline"]["samples"], 12)
         self.assertEqual(report["warm"]["baseline"]["engine"]["decode_ms"]["p95"], 2)
         after[1][0, "warm", 1, 0]["outcome"] = "false_positive"
-        self.assertFalse(analyze.compare(before, after)["parity"])
+        change = analyze.compare(before, after)["changes"][0]
+        sample = before[1][0, "warm", 1, 0]
+        self.assertEqual(change["path"], publish.public_event(sample)["path"])
+        self.assertNotIn(sample["path"], json.dumps(change))
         after[1][0, "cold", 0, 0]["checksum"] = "changed"
         with self.assertRaisesRegex(ValueError, "Unpaired"):
             analyze.compare(before, after)

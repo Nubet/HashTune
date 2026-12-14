@@ -1,7 +1,9 @@
 """Validate and compare immutable paired HTTP observations offline."""
 
 import argparse
+import hashlib
 import json
+import re
 import statistics
 import warnings
 from collections import defaultdict
@@ -118,6 +120,13 @@ def comparable(header):
     return context, runtime, header["runner"], header["dataset_id"], header["client"], header["workload"], header["environment"]
 
 
+def clip_id(path):
+    # Preserve IDs when analyzing a published archive again.
+    if re.fullmatch(r"clip-[0-9a-f]{64}", path):
+        return path
+    return "clip-" + hashlib.sha256(path.encode("utf-8")).hexdigest()
+
+
 def result(row):
     payload = row["response"]
     return [row["outcome"], (payload.get("track") or {}).get("id"), payload.get("matchedAtMs")]
@@ -141,7 +150,7 @@ def compare(before, after):
         if left["phase"] == "warmup":
             continue
         if result(left) != result(right):
-            changes.append(dict(position=position, path=left["path"], before=result(left), after=result(right)))
+            changes.append(dict(position=position, path=clip_id(left["path"]), before=result(left), after=result(right)))
     report = {"baseline": before[0], "candidate": after[0], "changes": changes, "parity": not changes}
     for phase in ("cold", "warm"):
         a, b = summarize(before, phase), summarize(after, phase)

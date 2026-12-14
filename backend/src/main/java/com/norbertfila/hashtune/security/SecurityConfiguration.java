@@ -66,6 +66,10 @@ public class SecurityConfiguration {
         if (identityProvider.isEnabled()) {
             http.oauth2ResourceServer(
                     oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
+        } else if (identityProvider.isDevelopmentFallbackEnabled()) {
+            http.anonymous(anonymous -> anonymous
+                    .principal(identityProvider.getDevelopmentSubject())
+                    .authorities("ROLE_ADMIN"));
         }
 
         return http.build();

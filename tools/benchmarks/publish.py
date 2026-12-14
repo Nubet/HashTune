@@ -34,6 +34,13 @@ def add_run(archive, path):
 
 
 def publish(source, output, sizes, workers):
+    mixed = [source / f"{mode}-mixed.jsonl" for mode in ("postgres", "rocksdb")]
+    headers = []
+    for path in mixed:
+        with path.open(encoding="utf-8") as file:
+            headers.append(json.loads(file.readline()))
+    analyze.require_storage_pair(headers)
+    mixed_changes = analyze_interference.compare(*mixed)["changes"]
     output.mkdir(exist_ok=False)
     hashes, differences = {}, {}
     archive = output / "observations.zip"
@@ -59,8 +66,7 @@ def publish(source, output, sizes, workers):
                                              concurrency, phase, t["trial"], t["samples"], t["errors"],
                                              t["timeouts"], t["requests_per_second"],
                                              *(t["latency_ms"][k] for k in ("p50", "p95", "p99"))])
-        mixed = [source / f"{mode}-mixed.jsonl" for mode in ("postgres", "rocksdb")]
-        differences["mixed"] = analyze_interference.compare(*mixed)["changes"]
+        differences["mixed"] = mixed_changes
         for path in mixed:
             hashes[path.name] = add_run(bundle, path)
     manifest = dict(original_sha256=hashes, archive_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),

@@ -123,12 +123,16 @@ def result(row):
     return [row["outcome"], (payload.get("track") or {}).get("id"), payload.get("matchedAtMs")]
 
 
+def require_storage_pair(headers):
+    modes = [h["context"]["runtime"]["fingerprintStorage"].lower() for h in headers]
+    if modes != ["postgres", "rocksdb"]:
+        raise ValueError("Expected PostgreSQL baseline and RocksDB candidate")
+
+
 def compare(before, after):
     if comparable(before[0]) != comparable(after[0]):
         raise ValueError("Different input, index, runtime, environment or workload")
-    modes = [r[0]["context"]["runtime"]["fingerprintStorage"].lower() for r in (before, after)]
-    if modes != ["postgres", "rocksdb"]:
-        raise ValueError("Expected PostgreSQL baseline and RocksDB candidate")
+    require_storage_pair((before[0], after[0]))
     changes = []
     for position, left in before[1].items():
         right = after[1][position]

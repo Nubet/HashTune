@@ -13,6 +13,17 @@ from .test_recognition import context
 
 
 class PublicationTest(unittest.TestCase):
+    def test_rejects_reversed_or_duplicate_mixed_modes_before_writing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for modes in (("rocksdb", "postgres"), ("postgres", "postgres"), ("rocksdb", "rocksdb")):
+                for name, mode in zip(("postgres", "rocksdb"), modes):
+                    header = dict(context=dict(runtime=dict(fingerprintStorage=mode)))
+                    (root/f"{name}-mixed.jsonl").write_text(json.dumps(header))
+                with self.assertRaisesRegex(ValueError, "Expected PostgreSQL"):
+                    publish.publish(root, root/"export", [], [])
+                self.assertFalse((root/"export").exists())
+
     def test_retains_timing_and_identity_without_track_metadata(self):
         for kind in ("request", "warmup"):
             event = dict(type=kind, latency_ms=123, artist="private",

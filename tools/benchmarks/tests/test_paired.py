@@ -8,8 +8,20 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID
 
-from .. import analyze, catalog, paired
+from .. import analyze, catalog, paired, publish
 from .test_recognition import context
+
+
+class PublicationTest(unittest.TestCase):
+    def test_retains_timing_and_identity_without_track_metadata(self):
+        for kind in ("request", "warmup"):
+            event = dict(type=kind, latency_ms=123, artist="private",
+                         response=dict(track=dict(id="winner", title="private"), matchedAtMs=43))
+            row = publish.public_event(event)
+            self.assertNotIn("private", json.dumps(row))
+            self.assertEqual(row["latency_ms"], 123)
+            self.assertEqual(row["response"]["track"], {"id": "winner"})
+            self.assertEqual(row["response"]["matchedAtMs"], 43)
 
 
 class CatalogTest(unittest.TestCase):

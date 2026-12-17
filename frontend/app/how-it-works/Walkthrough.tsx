@@ -1,9 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useState } from "react";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui";
 import { Alignment } from "./Alignment";
 import { clips, timestamp, type Clip } from "./clips";
@@ -66,33 +64,6 @@ export function Walkthrough() {
 
   return (
     <main lang="en" className={styles.guide}>
-      <header className={styles.header}>
-        <Link
-          href="/"
-          prefetch={false}
-          className="flex items-center gap-1.5 font-semibold text-ink"
-        >
-          <img
-            src="/hashtune-logo-blue.svg"
-            alt=""
-            width={36}
-            height={36}
-            className="app-logo-light"
-          />
-          <img
-            src="/hashtune-logo-white.svg"
-            alt=""
-            width={36}
-            height={36}
-            className="app-logo-dark"
-          />
-          HashTune
-        </Link>
-        <span className="mx-3 text-muted/50">/</span>
-        How it works
-        <ThemeToggle className="ml-auto" />
-      </header>
-
       <div className={styles.lesson}>
         <nav className={styles.steps} aria-label="How recognition works">
           {steps.map(({ label }, index) => (

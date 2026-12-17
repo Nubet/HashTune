@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SiteHeader } from "@/components/SiteHeader";
 import { Walkthrough } from "./Walkthrough";
 
 export const metadata: Metadata = {
@@ -7,5 +8,10 @@ export const metadata: Metadata = {
 };
 
 export default function HowItWorksPage() {
-  return <Walkthrough />;
+  return (
+    <>
+      <SiteHeader page="guide" />
+      <Walkthrough />
+    </>
+  );
 }

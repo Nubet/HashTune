@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { SectionLink } from "@/components/SectionLink";
+import { SiteHeader } from "@/components/SiteHeader";
 import { GithubIcon, LinkedInIcon, MicIcon, UploadIcon } from "@/components/icons";
 import ImageStreamHero from "@/components/ImageStreamHero";
 import { TextRoll } from "@/components/TextRoll";
@@ -40,7 +42,7 @@ function GradientBackground() {
         </filter>
         <rect width="100%" height="100%" filter="url(#landing-grain)" />
       </svg>
-      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#09090b]" />
+      <div className="absolute inset-0 bg-linear-to-b from-transparent via-transparent to-[#09090b]" />
     </div>
   );
 }
@@ -82,39 +84,6 @@ function FloatingCover({ track, side }: { track: LandingTrack; side: "left" | "r
   );
 }
 
-function LandingHeader() {
-  return (
-    <div className="relative z-50 -mb-[5rem] sticky top-0 border-b border-white/[0.08] bg-black/[0.16] text-white backdrop-blur-md backdrop-brightness-90">
-      <nav className="mx-auto flex w-full max-w-[87.5rem] items-center justify-between px-6 py-4 sm:px-8 sm:py-[1.125rem] lg:py-5">
-        <Link href="/" className="flex items-center gap-3">
-          <img
-            src="/hashtune-logo-white.svg"
-            alt="HashTune"
-            className="size-6 drop-shadow-md sm:size-7"
-          />
-          <span className="text-[clamp(1rem,1.1vw,1.125rem)] font-bold tracking-tight drop-shadow-md">
-            HashTune
-          </span>
-        </Link>
-        <div className="flex items-center gap-5 text-[clamp(0.875rem,1vw,1rem)] font-medium text-white/90 drop-shadow-md sm:gap-7">
-          <Link href="#features" className="hidden transition-colors hover:text-white sm:block">
-            Features
-          </Link>
-          <Link href="#faq" className="hidden transition-colors hover:text-white sm:block">
-            FAQ
-          </Link>
-          <Link
-            href="/app"
-            className="rounded-full bg-white px-4 py-2 text-[clamp(0.875rem,1vw,1rem)] font-bold text-black shadow-lg transition-colors hover:bg-white/90 sm:px-5 sm:py-2.5"
-          >
-            Open App
-          </Link>
-        </div>
-      </nav>
-    </div>
-  );
-}
-
 function LandingHero({ tracks }: { tracks: LandingTrack[] }) {
   return (
     <section className="relative flex min-h-[90vh] flex-col overflow-hidden">
@@ -123,16 +92,16 @@ function LandingHero({ tracks }: { tracks: LandingTrack[] }) {
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 pb-32 pt-12 text-center">
         {tracks[0] && <FloatingCover track={tracks[0]} side="left" />}
         {tracks[1] && <FloatingCover track={tracks[1]} side="right" />}
-        <h1 className="max-w-[50rem] text-[clamp(3rem,6vw,5.5rem)] font-semibold leading-[1.05] tracking-tight text-white drop-shadow-xl">
+        <h1 className="max-w-200 text-[clamp(3rem,6vw,5.5rem)] font-semibold leading-[1.05] tracking-tight text-white drop-shadow-xl">
           <TextRoll className="inline-block" transition={{ ease: [0.22, 1, 0.36, 1] }}>
             Turn a sound into a discovery
           </TextRoll>
         </h1>
-        <p className="mt-6 max-w-[31.25rem] text-lg font-medium text-white/90 drop-shadow-md">
+        <p className="mt-6 max-w-125 text-lg font-medium text-white/90 drop-shadow-md">
           Capture a song you do not recognize. HashTune brings the matching track, artwork, and
           metadata into focus.
         </p>
-        <div className="relative z-20 mt-12 flex w-full max-w-[37.5rem] flex-col items-center gap-3 rounded-2xl border border-white/20 bg-black/40 p-4 shadow-2xl backdrop-blur-xl sm:flex-row">
+        <div className="relative z-20 mt-12 flex w-full max-w-150 flex-col items-center gap-3 rounded-2xl border border-white/20 bg-black/40 p-4 shadow-2xl backdrop-blur-xl sm:flex-row">
           <Link
             href="/app"
             className="flex h-14 w-full flex-1 items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/10 text-[0.9375rem] font-semibold transition-colors hover:bg-white/20"
@@ -156,18 +125,18 @@ function LandingHero({ tracks }: { tracks: LandingTrack[] }) {
 function CoverStream({ tracks }: { tracks: LandingTrack[] }) {
   return (
     <section className="relative z-10 overflow-hidden border-t border-white/5 bg-[#09090b] py-16 sm:py-24">
-      <div className="mx-auto max-w-[87.5rem] px-6 text-center">
+      <div className="mx-auto max-w-350 px-6 text-center">
         <p className="text-[0.6875rem] font-bold uppercase tracking-[0.2em] text-[#73baff]">
           Music, made searchable
         </p>
         <h2 className="mt-4 text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-tight tracking-tight">
-          Every track has a fingerprint.
+          Every track has a fingerprint
         </h2>
         <ImageStreamHero
           images={tracks.map((track) => ({ src: track.cover }))}
           cards={10}
           speed={22}
-          className="mx-auto mt-8 h-[min(58vw,38.75rem)] w-full max-w-[87.5rem]"
+          className="mx-auto mt-8 h-[min(58vw,38.75rem)] w-full max-w-350"
           path={{ cardWidth: 15, cardHeight: 21, exitHeight: 40, railExit: 42 }}
         />
       </div>
@@ -178,11 +147,11 @@ function CoverStream({ tracks }: { tracks: LandingTrack[] }) {
 function FeatureSection() {
   return (
     <section id="features" className="bg-[#09090b] px-6 py-24">
-      <div className="mx-auto max-w-[75rem]">
+      <div className="mx-auto max-w-300">
         <h2 className="mb-16 text-center text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-tight tracking-tight">
           Make every recognition useful
         </h2>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:auto-rows-[18.75rem] lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:auto-rows-75 lg:grid-cols-4">
           <article className="relative overflow-hidden rounded-3xl border border-white/5 bg-[#111113] p-8 lg:col-span-2">
             <div className="relative z-10 w-2/3">
               <h3 className="mb-3 text-2xl font-bold">Recognize what you hear</h3>
@@ -216,7 +185,7 @@ function AppBanner() {
   return (
     <section className="relative overflow-hidden px-6 py-32">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#1e3a8a]/20 via-[#09090b]/0 to-transparent" />
-      <div className="relative z-10 mx-auto max-w-[50rem] text-center">
+      <div className="relative z-10 mx-auto max-w-200 text-center">
         <h2 className="mb-6 text-[clamp(3rem,6vw,5rem)] font-bold leading-none tracking-tight">
           Your music, ready to explore
         </h2>
@@ -269,7 +238,7 @@ function ActionCard({
 function FaqSection() {
   return (
     <section id="faq" className="border-t border-white/5 px-6 py-24">
-      <div className="mx-auto max-w-[50rem]">
+      <div className="mx-auto max-w-200">
         <div className="mb-16 text-center">
           <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-semibold tracking-tight">
             Frequently asked questions
@@ -288,9 +257,9 @@ function FaqSection() {
             </div>
           ))}
           <div className="pt-8 text-center">
-            <a href="#faq" className="text-sm text-white/50 transition-colors hover:text-white">
+            <SectionLink section="faq" className="text-sm text-white/50 transition-colors hover:text-white">
               See the full FAQ →
-            </a>
+            </SectionLink>
           </div>
           <div className="flex justify-center pt-12">
             <Link
@@ -308,7 +277,7 @@ function FaqSection() {
 
 function Footer() {
   return (
-    <footer className="mx-auto max-w-[87.5rem] border-t border-white/5 px-12 pt-24">
+    <footer className="mx-auto max-w-350 border-t border-white/5 px-12 pt-24">
       <div className="mb-16 grid grid-cols-2 gap-12 md:grid-cols-3">
         <FooterColumn title="Brand" links={["About", "About Author"]} />
         <FooterColumn title="Products" links={["Desktop App", "Web Utility", "CLI Tool"]} />
@@ -370,14 +339,16 @@ function FooterColumn({ title, links }: { title: string; links: string[] }) {
 
 export default function LandingPage() {
   return (
-    <main className="min-h-screen bg-[#09090b] pb-24 font-sans text-white selection:bg-[#3B82F6] selection:text-white">
-      <LandingHeader />
-      <LandingHero tracks={landingCovers} />
-      <CoverStream tracks={landingCovers} />
-      <FeatureSection />
-      <AppBanner />
-      <FaqSection />
-      <Footer />
-    </main>
+    <>
+      <SiteHeader page="home" />
+      <main className="min-h-screen bg-[#09090b] pb-24 font-sans text-white selection:bg-[#3B82F6] selection:text-white">
+        <LandingHero tracks={landingCovers} />
+        <CoverStream tracks={landingCovers} />
+        <FeatureSection />
+        <AppBanner />
+        <FaqSection />
+        <Footer />
+      </main>
+    </>
   );
 }

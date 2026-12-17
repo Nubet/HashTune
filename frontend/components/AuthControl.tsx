@@ -30,15 +30,27 @@ export function AuthControl() {
 
   if (isAdmin) {
     return (
-      <Button variant="secondary" size="sm" onClick={() => void signOutAdmin()}>
-        Sign out admin
+      <Button
+        variant="secondary"
+        size="sm"
+        className="max-[24rem]:px-2.5"
+        onClick={() => void signOutAdmin()}
+      >
+        <span>
+          Sign out<span className="max-[24rem]:sr-only"> admin</span>
+        </span>
       </Button>
     );
   }
 
   return (
     <div className="relative">
-      <Button variant="secondary" size="sm" onClick={() => setOpen((current) => !current)}>
+      <Button
+        variant="secondary"
+        size="sm"
+        className="max-[24rem]:px-2.5"
+        onClick={() => setOpen((current) => !current)}
+      >
         Admin login
       </Button>
       {open && (

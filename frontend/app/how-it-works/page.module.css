@@ -1,6 +1,11 @@
 .guide {
-  --blue: var(--brand-primary-blue);
-  --secondary: #536176;
+  --bg-canvas: #09090b;
+  --bg-subtle: #111113;
+  --text-ink: #f7f7f8;
+  --text-muted: #a9b5c7;
+  --border-line: #2a2a31;
+  --blue: #70afff;
+  --secondary: #a9b5c7;
   flex: 1;
   color: var(--text-ink);
   background: var(--bg-canvas);

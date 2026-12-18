@@ -13,6 +13,7 @@ import com.norbertfila.hashtune.exceptions.application.TooManyRequestsException;
 import com.norbertfila.hashtune.repository.recognition.RecognitionRepository;
 import com.norbertfila.hashtune.repository.track.TrackRepository;
 import com.norbertfila.hashtune.security.RecognitionConcurrencyLimiter;
+import com.norbertfila.hashtune.security.AdministratorAccess;
 import com.norbertfila.hashtune.service.audio.AudioInput;
 import com.norbertfila.hashtune.service.fingerprint.AudioRecognitionEngine;
 import com.norbertfila.hashtune.service.storage.ObjectStoragePort;
@@ -87,14 +88,15 @@ public class RecognitionService {
 
     private Recognition processLimited(
             ExternalIdentity owner, AudioInput file, RecognitionSource source, Mode mode, UUID recognitionId) {
-        if (!concurrencyLimiter.tryAcquire(owner)) {
+        boolean admin = AdministratorAccess.isCurrentUserAdmin();
+        if (!admin && !concurrencyLimiter.tryAcquire(owner)) {
             telemetry.count("hashtune.recognition.limited", "concurrency", "rejected");
             throw new TooManyRequestsException(java.time.Duration.ofSeconds(1));
         }
         try {
             return processAudio(owner, file, source, mode, recognitionId);
         } finally {
-            concurrencyLimiter.release(owner);
+            if (!admin) concurrencyLimiter.release(owner);
         }
     }
 
